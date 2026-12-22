@@ -1,27 +1,86 @@
+<div align="center">
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1e023f,50:32016e,100:3d0185&height=220&section=header&text=RANKLUME&fontSize=72&fontColor=f5f4fc&fontAlignY=38&desc=SEO%20audit%20that%20fixes%20itself&descSize=20&descColor=ddd7f9&descAlignY=58&animation=fadeIn" alt="Ranklume — SEO audit that fixes itself" width="100%"/>
+
+<a href="https://github.com/xenzite/ranklume"><picture><source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Poppins&weight=700&size=24&duration=2600&pause=900&color=DDD7F9&center=true&vCenter=true&width=720&lines=Audit.+Fix.+Verify.;Inside+any+AI+coding+agent;Every+search+engine.+AI+answers+too.;Zero+setup.+Zero+API+keys."><img src="https://readme-typing-svg.demolab.com?font=Poppins&weight=700&size=24&duration=2600&pause=900&color=3D0185&center=true&vCenter=true&width=720&lines=Audit.+Fix.+Verify.;Inside+any+AI+coding+agent;Every+search+engine.+AI+answers+too.;Zero+setup.+Zero+API+keys." alt="Audit. Fix. Verify. — inside any AI coding agent"/></picture></a>
+
 # Ranklume — SEO Audit Plugin for AI Coding Agents That Auto-Fixes Your Site
 
 **SEO audit that fixes itself — inside any AI coding agent.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
-[![Python >= 3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](python/README.md)
-[![Zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](package.json)
+<p>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3d0185?style=for-the-badge&labelColor=1e023f" alt="License: MIT"/></a>
+<a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
+<a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
+<a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.5.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.5.0"/></a>
+</p>
 
-Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first (score, Technical/Content/Authority/AI-search and per-engine bars), then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+<p>
+<img src="https://img.shields.io/badge/Claude_Code-32016e?style=flat-square&labelColor=1e023f" alt="Claude Code"/>
+<img src="https://img.shields.io/badge/Codex-32016e?style=flat-square&labelColor=1e023f" alt="Codex"/>
+<img src="https://img.shields.io/badge/Cursor-32016e?style=flat-square&labelColor=1e023f" alt="Cursor"/>
+<img src="https://img.shields.io/badge/Gemini_CLI-32016e?style=flat-square&labelColor=1e023f" alt="Gemini CLI"/>
+<img src="https://img.shields.io/badge/GitHub_Copilot-32016e?style=flat-square&labelColor=1e023f" alt="GitHub Copilot"/>
+<img src="https://img.shields.io/badge/Windsurf-32016e?style=flat-square&labelColor=1e023f" alt="Windsurf"/>
+<img src="https://img.shields.io/badge/Plain_CLI-32016e?style=flat-square&labelColor=1e023f" alt="Plain CLI"/>
+</p>
 
-Zero setup. Zero API keys. Zero dependencies. Node ≥ 20 — or Python ≥ 3.10 for the [Python edition](python/README.md).
+</div>
 
-## Why Ranklume
+Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+
+<div align="center">
+
+**Zero setup. Zero API keys. Zero dependencies.** &nbsp;·&nbsp; Node ≥ 20 — or Python ≥ 3.10 for the [Python edition](python/README.md)
+
+</div>
+
+---
+
+## ✦ See it in one glance
+
+Every report opens with a visual percent summary — score, readiness and per-engine bars — before any detail:
+
+```text
+Overall score  ████████░░░░░░░░░░░░ 41%
+Technical      ██████████░░░░░░░░░░ 50%
+Content        ████████░░░░░░░░░░░░ 41%
+Authority      ░░░░░░░░░░░░░░░░░░░░ 0%
+AI-search      ░░░░░░░░░░░░░░░░░░░░ 0%
+
+Google         ███████░░░░░░░░░░░░░ 33%
+Bing family    ████████░░░░░░░░░░░░ 40%
+Yandex         ███████░░░░░░░░░░░░░ 36%
+Baidu          █████████░░░░░░░░░░░ 47%
+AI answers     ██████░░░░░░░░░░░░░░ 30%
+```
+
+Then each failed check is explained A to Z, beginner-proof:
+
+> **Problem:** canonical missing
+> **Why it matters:** A canonical tells search engines which URL is the real one, so duplicate versions do not split your ranking.
+> **Solution:** `<link rel="canonical" href="https://example.com/about.html">`
+> **Steps:** 1. Open the page file. 2. Find `</head>`, paste just above it. 3. Save and deploy.
+> **Verify:** Re-run the audit and check that `canonical` now passes — or let Ranklume apply it: `node scripts/fix.mjs ./my-site --base https://example.com --write`
+
+See a real generated example: [examples/demo-report.md](examples/demo-report.md).
+
+---
+
+## ✦ Why Ranklume
 
 - **Audit → auto-fix → verify.** Not another report-only SEO checker: Ranklume applies the safe fixes and re-audits to prove they worked.
 - **Works with any AI agent.** One toolkit for Claude Code, Codex, Cursor, Gemini CLI, Copilot and Windsurf — or no AI at all, as a plain CLI.
-- **Every engine, not just Google.** Per-engine readiness for Google, Bing/Yahoo/DuckDuckGo/Ecosia, Yandex, Baidu and AI answers, a robots.txt crawler-blocking check (Googlebot, Bingbot, YandexBot, Baiduspider, GPTBot, PerplexityBot, CCBot...), and a step-by-step [ranking playbook](docs/RANKING-PLAYBOOK.md) with submission tables for Search Console, Bing Webmaster, Yandex Webmaster and Baidu Ziyuan.
+- **Every engine, not just Google.** Per-engine readiness for Google, Bing/Yahoo/DuckDuckGo/Ecosia, Yandex, Baidu and AI answers, a robots.txt crawler-blocking check (Googlebot, Bingbot, YandexBot, Baiduspider, GPTBot, PerplexityBot, CCBot…), and a step-by-step [ranking playbook](docs/RANKING-PLAYBOOK.md) with submission tables for Search Console, Bing Webmaster, Yandex Webmaster and Baidu Ziyuan.
 - **GEO / AEO ready.** Checks AI-search readiness (`llms.txt`, crawler access in `robots.txt`, Schema.org structured data, answer-ready headings) alongside classic SEO, so AI assistants can find and cite your pages.
 - **Safe by default.** Dry-run first, diff shown for approval, never auto-merged, never overwrites your existing files.
 - **Honest by design.** It never invents meta descriptions, ratings or reviews, and it never promises rankings — items that need real content are marked `MANUAL`.
 - **Plain-language reports that actually help.** Every top fix explains why it matters, its impact (high/medium/low) and effort (auto/manual), and every report ends with **Your next 3 steps** — so a site owner who has never heard of SEO still knows exactly what to do next.
 
-## Quick start
+---
+
+## ✦ Quick start
 
 ```bash
 git clone https://github.com/xenzite/ranklume
@@ -44,11 +103,27 @@ python3 python/ranklume.py https://example.com
 python3 python/ranklume.py ./my-site --json
 ```
 
-## Install in your AI tool
+---
 
-Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/rules/`, `.github/muse-instructions.md`, `.windsurf/rules/`, plus the Claude Code plugin in `.claude-plugin/`), all pointing at the same skills: `seo-quick`, `seo-fix`, `seo-schema`, `seo-geo`, `seo-rank`. See **[docs/INSTALL.md](docs/INSTALL.md)** for per-tool setup, then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
+## ✦ Install in your AI tool
 
-## Features
+Each tool gets its native instruction file, all pointing at the same skills: `seo-quick`, `seo-fix`, `seo-schema`, `seo-geo`, `seo-rank`.
+
+| AI tool | Instruction file |
+| --- | --- |
+| Claude Code | `.claude-plugin/plugin.json` + `skills/` |
+| Codex | `AGENTS.md` |
+| Cursor | `.cursor/rules/ranklume.mdc` |
+| Gemini CLI | `GEMINI.md` |
+| GitHub Copilot | `.github/muse-instructions.md` |
+| Windsurf | `.windsurf/rules/ranklume.md` |
+| Any AI / no AI | Plain CLI — `node scripts/audit.mjs <url\|dir>` |
+
+Full per-tool setup: **[docs/INSTALL.md](docs/INSTALL.md)** — then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
+
+---
+
+## ✦ Features
 
 | Area | What Ranklume does |
 | --- | --- |
@@ -67,9 +142,9 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 | Python edition | [python/ranklume.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
-See a real generated example: [examples/demo-report.md](examples/demo-report.md).
+---
 
-## Report-only tools vs audit + fix + verify
+## ✦ Report-only tools vs audit + fix + verify
 
 | | Report-only SEO tools | Ranklume |
 | --- | --- | --- |
@@ -79,7 +154,9 @@ See a real generated example: [examples/demo-report.md](examples/demo-report.md)
 | AI-search (GEO/AEO) | Often an afterthought | `llms.txt`, crawler access and schema checked by default |
 | Setup | Accounts, API keys, dashboards | Clone and run — Node ≥ 20, or Python ≥ 3.10 for the core audit |
 
-## Use cases
+---
+
+## ✦ Use cases
 
 - **Indie makers and hobby developers** shipping a site and wanting the SEO basics done right in minutes.
 - **AI-agent users** who want their Claude Code / Codex / Cursor session to fix SEO, not just describe it.
@@ -87,7 +164,9 @@ See a real generated example: [examples/demo-report.md](examples/demo-report.md)
 - **Non-technical site owners** who want plain English, not SEO jargon.
 - **Pre-launch checks** in a script or CI step via `--json` output.
 
-## FAQ
+---
+
+## ✦ FAQ
 
 **Does Ranklume work with Codex, Cursor and Gemini, or only Claude Code?**
 All of them. Ranklume ships native instruction files for Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf, plus a plain CLI that any AI (or human) can run. See [docs/INSTALL.md](docs/INSTALL.md).
@@ -110,7 +189,9 @@ Not just a score: the report opens with visual percentage bars, then every faile
 **What language is the report in?**
 Plain English by default; add `--lang bn` for an optional Bangla summary section.
 
-## Why Node, zero dependencies
+---
+
+## ✦ Why Node, zero dependencies
 
 Could Ranklume be written in Rust or C++ and parse HTML faster per page? Yes — a compiled binary would win a raw parsing race. We chose Node with **zero dependencies** anyway, on purpose:
 
@@ -120,14 +201,18 @@ Could Ranklume be written in Rust or C++ and parse HTML faster per page? Yes —
 
 Strength here is **reach + speed**: the fastest tool is the one that runs everywhere, instantly, inside the agent you already use. That is also why there is now a [Python edition](python/README.md): the core audit in stdlib-only Python for projects and CI images where Python is present but Node is not — same checks, same weights, same plain-English help.
 
-## Safety rules
+---
+
+## ✦ Safety rules
 
 - **Dry-run by default.** Nothing is written without `--write`, and agents show the diff for approval. Never auto-merged.
 - **Never invents content.** No fake meta descriptions, ratings, prices or reviews. Things that need real content are marked `MANUAL`.
 - **Never overwrites** your existing `robots.txt`, `sitemap.xml` or `llms.txt`.
 - A score is a checklist result, **not a ranking guarantee**. No tool can promise Google or AI-search placement.
 
-## Develop
+---
+
+## ✦ Develop
 
 ```bash
 npm test     # node --test, fixture sites included
@@ -136,10 +221,16 @@ npm run demo # regenerate examples/demo-report.md
 npm run benchmark # audit throughput on fixtures, pages/sec
 ```
 
-## Author
+---
+
+<div align="center">
+
+### ✦ Author
 
 Built by **Manjorul Islam Rifat** ([@xenzite](https://github.com/xenzite)) — a hobby developer who builds small tools that finish the job, not just describe it.
 
-## License
+**License:** [MIT](LICENSE) &nbsp;·&nbsp; © 2026 Manjorul Islam Rifat (Xenzite)
 
-[MIT](LICENSE)
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:3d0185,50:32016e,100:1e023f&height=140&section=footer" alt="" width="100%"/>
+
+</div>
