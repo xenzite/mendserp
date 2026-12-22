@@ -4,11 +4,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
+[![Python >= 3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](python/README.md)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](package.json)
 
 Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, explains **why each fix matters, its impact, and whether it is auto or manual**, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
-Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
+Zero setup. Zero API keys. Zero dependencies. Node ≥ 20 — or Python ≥ 3.10 for the [Python edition](python/README.md).
 
 ## Why Ranklume
 
@@ -37,6 +38,10 @@ node scripts/fix.mjs ./my-site --base https://example.com
 
 # Apply it
 node scripts/fix.mjs ./my-site --base https://example.com --write
+
+# Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
+python3 python/ranklume.py https://example.com
+python3 python/ranklume.py ./my-site --json
 ```
 
 ## Install in your AI tool
@@ -59,6 +64,7 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 | Reports | Plain-language Markdown or self-contained HTML report (`--html`), each fix with why-it-matters + impact + effort and a **Your next 3 steps** section; `--json` for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
+| Python edition | [python/ranklume.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
 See a real generated example: [examples/demo-report.md](examples/demo-report.md).
@@ -71,7 +77,7 @@ See a real generated example: [examples/demo-report.md](examples/demo-report.md)
 | Effort after the audit | You edit every file by hand | Dry-run plan → approve → `--write` |
 | Proof | Re-run and compare manually | Built-in re-audit shows the score before/after |
 | AI-search (GEO/AEO) | Often an afterthought | `llms.txt`, crawler access and schema checked by default |
-| Setup | Accounts, API keys, dashboards | Clone and run — Node ≥ 20 only |
+| Setup | Accounts, API keys, dashboards | Clone and run — Node ≥ 20, or Python ≥ 3.10 for the core audit |
 
 ## Use cases
 
@@ -87,7 +93,7 @@ See a real generated example: [examples/demo-report.md](examples/demo-report.md)
 All of them. Ranklume ships native instruction files for Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf, plus a plain CLI that any AI (or human) can run. See [docs/INSTALL.md](docs/INSTALL.md).
 
 **Do I need an API key?**
-No. Zero API keys, zero dependencies — just Node ≥ 20.
+No. Zero API keys, zero dependencies — just Node ≥ 20, or Python ≥ 3.10 for the [Python edition](python/README.md) core audit.
 
 **Does it guarantee Google ranking or AI-search citations?**
 No, and be careful with any tool that promises that. Ranklume fixes the technical checklist items that search engines and AI assistants look for; rankings also depend on your content, links and competition. The score is a checklist result, not a ranking guarantee.
@@ -112,7 +118,7 @@ Could Ranklume be written in Rust or C++ and parse HTML faster per page? Yes —
 - **The bottleneck is the network, not the parser.** Auditing a live site spends its time waiting on HTTP. Ranklume attacks that directly: sitemap pages are fetched in parallel with a concurrency limit (`--crawl`, default 8 at a time), and `robots.txt` / `sitemap.xml` / `llms.txt` are fetched once and cached in memory. Local folder audits read pages in parallel too.
 - **It is already fast where it counts.** Run `npm run benchmark` — on a typical machine the audit core processes thousands of fixture pages per second in-process, so a 100-page site audit is dominated by fetching, not checking.
 
-Strength here is **reach + speed**: the fastest tool is the one that runs everywhere, instantly, inside the agent you already use.
+Strength here is **reach + speed**: the fastest tool is the one that runs everywhere, instantly, inside the agent you already use. That is also why there is now a [Python edition](python/README.md): the core audit in stdlib-only Python for projects and CI images where Python is present but Node is not — same checks, same weights, same plain-English help.
 
 ## Safety rules
 
@@ -125,6 +131,7 @@ Strength here is **reach + speed**: the fastest tool is the one that runs everyw
 
 ```bash
 npm test     # node --test, fixture sites included
+python3 -m unittest discover -s python -v  # Python edition tests
 npm run demo # regenerate examples/demo-report.md
 npm run benchmark # audit throughput on fixtures, pages/sec
 ```

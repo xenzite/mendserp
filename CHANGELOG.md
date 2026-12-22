@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 — unreleased
+- Python edition: `python/ranklume.py` — stdlib-only Python ≥ 3.10 port of the core audit (title, meta description, canonical, viewport, lang, Open Graph, Twitter card, single H1, image alt, Schema.org JSON-LD, robots.txt, sitemap.xml, llms.txt, favicon, indexability, HTTPS) with the same check ids and weights as Node, score /100, top fixes with why/impact/effort, next-3-steps report, and `--json`. CLI: `python3 python/ranklume.py <url|file|dir>`. No dependencies, no API keys.
+- `python/README.md` (which edition to use) and `python/test_ranklume.py` (`python3 -m unittest discover -s python`), sharing the Node fixture sites: good site 100/100, bad site 15/100 in both editions.
+- README: Node + Python editions documented side by side.
+
 ## 0.3.1 — unreleased
 - Performance: live-site crawl mode (`audit <url> --crawl`) fetches sitemap pages in parallel with a concurrency limit (default 8, `--concurrency` to change); robots.txt/sitemap.xml/llms.txt are fetched once and cached in memory per process; folder audits read pages in parallel; attribute-regex caching in the parser.
 - `scripts/benchmark.mjs` (`npm run benchmark`) measures audit/report throughput on the fixture sites in pages/sec — no network, so it shows parser speed honestly.
