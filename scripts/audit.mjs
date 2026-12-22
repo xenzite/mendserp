@@ -1,8 +1,28 @@
 #!/usr/bin/env node
-import { writeFile } from 'node:fs/promises';
-import { loadTarget, auditHtml, renderReport } from './lib/seo.mjs';
-const args=process.argv.slice(2); const target=args.find((a,i)=>!a.startsWith('--')&&args[i-1]!=='--out'&&args[i-1]!=='--lang');
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--json] [--out report.md] [--lang bn]');process.exit(2);}
-const data=await loadTarget(target); const result=auditHtml(data.html,data);
-if(args.includes('--json'))console.log(JSON.stringify({target,score:result.score,checks:result.checks,topFixes:result.topFixes},null,2));
-else{const li=args.indexOf('--lang');const report=renderReport(result,target,li>-1?args[li+1]:'en');const i=args.indexOf('--out');if(i>-1){await writeFile(args[i+1],report);console.log(`Score ${result.score}/100 — report written to ${args[i+1]}`);}else console.log(report);}
+import { writeFile, stat } from 'node:fs/promises';
+import { loadTarget, auditHtml, auditSite, renderReport, renderHtmlReport } from './lib/seo.mjs';
+const args=process.argv.slice(2);
+const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
+const VALUE_FLAGS=['--out','--lang','--html','--base'];
+const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--json] [--out report.md] [--html report.html] [--base https://example.com] [--lang bn]');process.exit(2);}
+const base=flagVal('--base');
+let result;
+if(!/^https?:\/\//.test(target)&&(await stat(target)).isDirectory()){
+  result=await auditSite(target,{base});
+}else{
+  const data=await loadTarget(target);
+  result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null)});
+}
+const htmlOut=flagVal('--html');
+if(htmlOut)await writeFile(htmlOut,renderHtmlReport(result,target));
+if(args.includes('--json')){
+  const {pages,...rest}=result;
+  console.log(JSON.stringify({target,...rest,
+    ...(pages?{pages:pages.map(({checks,...p})=>p)}:{})},null,2));
+}else{
+  const report=renderReport(result,target,flagVal('--lang')||'en');
+  const out=flagVal('--out');
+  if(out){await writeFile(out,report);console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);}
+  else{console.log(report);if(htmlOut)console.log(`HTML report written to ${htmlOut}`);}
+}

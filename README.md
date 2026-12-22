@@ -6,7 +6,7 @@
 [![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](package.json)
 
-Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits your page in seconds, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, explains **why each fix matters, its impact, and whether it is auto or manual**, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
 Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
 
@@ -17,7 +17,7 @@ Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
 - **GEO / AEO ready.** Checks AI-search readiness (`llms.txt`, crawler access in `robots.txt`, Schema.org structured data, answer-ready headings) alongside classic SEO, so AI assistants can find and cite your pages.
 - **Safe by default.** Dry-run first, diff shown for approval, never auto-merged, never overwrites your existing files.
 - **Honest by design.** It never invents meta descriptions, ratings or reviews, and it never promises rankings — items that need real content are marked `MANUAL`.
-- **Plain-language reports.** Plain English, so a site owner who has never heard of SEO still knows exactly what to do next.
+- **Plain-language reports that actually help.** Every top fix explains why it matters, its impact (high/medium/low) and effort (auto/manual), and every report ends with **Your next 3 steps** — so a site owner who has never heard of SEO still knows exactly what to do next.
 
 ## Quick start
 
@@ -25,9 +25,10 @@ Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
 git clone https://github.com/xenzite/ranklume
 cd ranklume
 
-# Audit a live page, a file, or a site folder
+# Audit a live page, a file, or a whole site folder (multi-page)
 node scripts/audit.mjs https://example.com
-node scripts/audit.mjs ./my-site
+node scripts/audit.mjs ./my-site --base https://example.com
+node scripts/audit.mjs ./my-site --base https://example.com --html report.html
 
 # See the fix plan (writes nothing)
 node scripts/fix.mjs ./my-site --base https://example.com
@@ -44,13 +45,15 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 
 | Area | What Ranklume does |
 | --- | --- |
-| SEO audit | 16 checks scored out of 100, top fixes first: title, meta description, canonical, viewport, `lang`, Open Graph, Twitter card, single H1, image alt text, favicon, indexability, HTTPS |
+| SEO audit | 20+ checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon, indexability, HTTPS |
+| Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
 | Auto-fix | Deterministic fixes applied for you: viewport, canonical, Open Graph/Twitter tags from your existing title and description, `lang` — dry-run plan first, `--write` to apply |
 | `robots.txt` / `sitemap.xml` | Generates both when missing; never overwrites existing ones |
 | `llms.txt` generator | Creates an `llms.txt` so AI assistants can discover and cite your content |
 | GEO / AEO optimization | AI-search readiness checks: `llms.txt`, AI crawler access, structured data, answer-ready structure |
-| Schema.org | Validates JSON-LD structured data; the `seo-schema` skill guides adding it honestly |
-| Reports | Plain-language English Markdown report, or `--json` for agents and scripts |
+| Schema.org | Validates JSON-LD; fix mode writes a `suggested-schema.json` WebSite/Organization skeleton from your existing site name for review — never injected automatically |
+| Reports | Plain-language Markdown or self-contained HTML report (`--html`), each fix with why-it-matters + impact + effort and a **Your next 3 steps** section; `--json` for agents and scripts |
+| CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
 See a real generated example: [examples/demo-report.md](examples/demo-report.md).
@@ -89,6 +92,9 @@ Only deterministic, safe things: viewport, canonical, Open Graph/Twitter tags bu
 
 **What is `llms.txt`, and why generate one?**
 `llms.txt` is a plain-text file that helps AI assistants discover and cite your site's key pages — part of GEO/AEO (AI-search) readiness, alongside crawler access in `robots.txt` and Schema.org structured data.
+
+**What does the report actually tell me?**
+Not just a score: every top fix explains why it matters in plain English, its impact (high/medium/low), whether Ranklume can fix it automatically or it needs your content, and the report ends with **Your next 3 steps**.
 
 **What language is the report in?**
 Plain English by default; add `--lang bn` for an optional Bangla summary section.

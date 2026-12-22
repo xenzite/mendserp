@@ -4,7 +4,7 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { join, dirname, relative } from 'node:path';
 import { parseHtml, listHtml } from './lib/seo.mjs';
-const args=process.argv.slice(2); const target=args.find(a=>!a.startsWith('--'));
+const args=process.argv.slice(2); const target=args.find((a,i)=>!a.startsWith('--')&&args[i-1]!=='--base');
 const write=args.includes('--write'); const bi=args.indexOf('--base'); const base=bi>-1?args[bi+1].replace(/\/$/,''):null;
 if(!target){console.error('Usage: node scripts/fix.mjs <file|dir> [--base https://example.com] [--write]');process.exit(2);}
 const st=await stat(target); const dir=st.isDirectory()?target:dirname(target);
@@ -28,7 +28,20 @@ if(base&&!await exists('sitemap.xml')){
   newFiles['sitemap.xml']=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 if(!await exists('llms.txt'))newFiles['llms.txt']=`# ${p.title||'Website'}\n\n> ${p.description||'Add a one-line summary of this site.'}\n\n## Pages\n${base?`- [Home](${base}/)`:'- Home'}\n`;
-for(const n of Object.keys(newFiles))plan.push(`Create ${n}`);
+// Suggested JSON-LD skeleton from existing site name + base URL only.
+// Written to a separate file for review — never injected into the page.
+const siteName=p.ogSiteName||p.title;
+if(!p.schemaValid&&base&&siteName&&!await exists('suggested-schema.json')){
+  const schema={'@context':'https://schema.org','@graph':[
+    {'@type':'WebSite',name:siteName,url:`${base}/`},
+    {'@type':'Organization',name:siteName,url:`${base}/`}]};
+  newFiles['suggested-schema.json']=JSON.stringify(schema,null,2)+'\n';
+}
+for(const n of Object.keys(newFiles))plan.push(n==='suggested-schema.json'
+  ?'Create suggested-schema.json (WebSite/Organization skeleton from your existing site name — review it, then add it to your page yourself; Ranklume never injects schema automatically)'
+  :`Create ${n}`);
+if(!p.schemaValid&&!(base&&siteName))plan.push('MANUAL: add Schema.org JSON-LD (needs your site name and --base URL for a suggested skeleton)');
+if(p.imagesNoAlt>0)plan.push(`MANUAL: add meaningful alt text to ${p.imagesNoAlt} image(s) (Ranklume will not invent alt text)`);
 if(!p.description)plan.push('MANUAL: write a meta description (Ranklume will not invent one)');
 if(!p.ogImage)plan.push('MANUAL: add og:image (needs a real image URL)');
 if(!plan.length)console.log('Nothing to fix.');

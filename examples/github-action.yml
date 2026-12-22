@@ -1,0 +1,49 @@
+# Example: audit your site with Ranklume on every push.
+# Copy this file to .github/workflows/seo-audit.yml in YOUR repository,
+# then set SITE_DIR to your built site folder (for example ".", "dist" or "public")
+# and BASE_URL to your real site URL.
+name: SEO audit
+
+on:
+  push:
+  pull_request:
+
+env:
+  SITE_DIR: .
+  BASE_URL: https://example.com
+  MIN_SCORE: 70
+
+jobs:
+  seo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Get Ranklume
+        run: git clone --depth 1 https://github.com/xenzite/ranklume "$RUNNER_TEMP/ranklume"
+
+      - name: Run SEO audit
+        run: |
+          node "$RUNNER_TEMP/ranklume/scripts/audit.mjs" "$SITE_DIR" \
+            --base "$BASE_URL" --out seo-report.md --html seo-report.html --json \
+            | tee seo-report.json
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-report
+          path: |
+            seo-report.md
+            seo-report.html
+            seo-report.json
+
+      - name: Fail if score is below the minimum
+        run: |
+          score=$(node -e "console.log(JSON.parse(require('fs').readFileSync('seo-report.json','utf8')).score)")
+          echo "Ranklume score: $score/100 (minimum $MIN_SCORE)"
+          test "$score" -ge "$MIN_SCORE"

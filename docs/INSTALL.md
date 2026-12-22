@@ -15,6 +15,8 @@ Then use it with your tool of choice — every route runs the same `scripts/audi
 node scripts/audit.mjs https://example.com        # live page
 node scripts/audit.mjs ./my-site                  # site folder
 node scripts/audit.mjs ./my-site --json           # structured output for an agent
+node scripts/audit.mjs ./my-site --base https://example.com        # multi-page site audit (all .html pages, up to 100)
+node scripts/audit.mjs ./my-site --base https://example.com --html report.html  # self-contained HTML report
 node scripts/audit.mjs ./my-site --out report.md  # save the plain-English report (add --lang bn for an optional Bangla summary)
 
 node scripts/fix.mjs ./my-site --base https://example.com          # dry-run plan, writes nothing
@@ -46,6 +48,10 @@ Clone the repo into your project; Copilot reads `.github/muse-instructions.md`, 
 ## Windsurf
 
 Clone the repo into your project; Windsurf reads `.windsurf/rules/ranklume.md`, which points to `AGENTS.md`. Ask Cascade to audit or fix your site.
+
+## GitHub Actions (CI)
+
+Copy [examples/github-action.yml](../examples/github-action.yml) into your repository as `.github/workflows/seo-audit.yml`, set `SITE_DIR`, `BASE_URL` and `MIN_SCORE`, and every push gets an SEO audit with Markdown/HTML/JSON reports uploaded as artifacts.
 
 ## Safety, everywhere
 
