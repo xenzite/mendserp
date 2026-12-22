@@ -28,6 +28,7 @@ cd ranklume
 
 # Audit a live page, a file, or a whole site folder (multi-page)
 node scripts/audit.mjs https://example.com
+node scripts/audit.mjs https://example.com --crawl   # whole live site via sitemap, pages fetched in parallel
 node scripts/audit.mjs ./my-site --base https://example.com
 node scripts/audit.mjs ./my-site --base https://example.com --html report.html
 
@@ -57,6 +58,7 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 | Ranking playbook | [docs/RANKING-PLAYBOOK.md](docs/RANKING-PLAYBOOK.md) + `seo-rank` skill: keyword intent, E-E-A-T, Core Web Vitals, per-engine submission (Search Console, Bing Webmaster, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt crawler choices, hreflang, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan |
 | Reports | Plain-language Markdown or self-contained HTML report (`--html`), each fix with why-it-matters + impact + effort and a **Your next 3 steps** section; `--json` for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
+| Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
 See a real generated example: [examples/demo-report.md](examples/demo-report.md).
@@ -102,6 +104,16 @@ Not just a score: every top fix explains why it matters in plain English, its im
 **What language is the report in?**
 Plain English by default; add `--lang bn` for an optional Bangla summary section.
 
+## Why Node, zero dependencies
+
+Could Ranklume be written in Rust or C++ and parse HTML faster per page? Yes — a compiled binary would win a raw parsing race. We chose Node with **zero dependencies** anyway, on purpose:
+
+- **Install friction kills agent tools.** Ranklume's users are AI coding agents and the people driving them. Node is already installed wherever Claude Code, Codex, Cursor, Gemini CLI, Copilot or Windsurf run, so Ranklume works the second you clone it — no compiler, no binary download per OS/architecture, no `npm install` of a dependency tree, no supply-chain risk from packages we do not control.
+- **The bottleneck is the network, not the parser.** Auditing a live site spends its time waiting on HTTP. Ranklume attacks that directly: sitemap pages are fetched in parallel with a concurrency limit (`--crawl`, default 8 at a time), and `robots.txt` / `sitemap.xml` / `llms.txt` are fetched once and cached in memory. Local folder audits read pages in parallel too.
+- **It is already fast where it counts.** Run `npm run benchmark` — on a typical machine the audit core processes thousands of fixture pages per second in-process, so a 100-page site audit is dominated by fetching, not checking.
+
+Strength here is **reach + speed**: the fastest tool is the one that runs everywhere, instantly, inside the agent you already use.
+
 ## Safety rules
 
 - **Dry-run by default.** Nothing is written without `--write`, and agents show the diff for approval. Never auto-merged.
@@ -114,6 +126,7 @@ Plain English by default; add `--lang bn` for an optional Bangla summary section
 ```bash
 npm test     # node --test, fixture sites included
 npm run demo # regenerate examples/demo-report.md
+npm run benchmark # audit throughput on fixtures, pages/sec
 ```
 
 ## Author

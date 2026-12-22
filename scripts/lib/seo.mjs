@@ -4,7 +4,32 @@ import { join, dirname, basename, relative, resolve, sep } from 'node:path';
 
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const attr = (tag,name)=>{ const m=tag.match(new RegExp(name+'\\s*=\\s*["\']([^"\']*)["\']','i')); return m?decode(m[1]):null; };
+const attrRe=new Map();
+const attr=(tag,name)=>{let re=attrRe.get(name);if(!re){re=new RegExp(name+'\\s*=\\s*["\']([^"\']*)["\']','i');attrRe.set(name,re);}const m=tag.match(re);return m?decode(m[1]):null;};
+
+// Run async work over items with a concurrency limit, preserving input order.
+export async function mapLimit(items,limit,fn){
+  const out=new Array(items.length);let next=0;
+  const workers=Array.from({length:Math.max(1,Math.min(limit||8,items.length||1))},async()=>{
+    while(next<items.length){const i=next++;out[i]=await fn(items[i],i);}
+  });
+  await Promise.all(workers);return out;
+}
+
+// In-memory cache for text fetches (robots.txt / sitemap.xml / llms.txt / pages),
+// so repeat audits in one process never re-download the same URL.
+const fetchCache=new Map();
+export function clearFetchCache(){fetchCache.clear();}
+export function fetchTextCached(url,{fetchImpl=globalThis.fetch}={}){
+  if(!fetchCache.has(url)){
+    fetchCache.set(url,(async()=>{
+      try{const r=await fetchImpl(url,{redirect:'follow'});return r.ok?await r.text():null;}
+      catch{return null;}
+    })());
+  }
+  return fetchCache.get(url);
+}
+export const parseSitemapUrls=xml=>xml?[...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map(m=>decode(m[1])):[];
 
 export function parseHtml(html){
   const get=(re)=>{const m=html.match(re);return m?decode(m[1].replace(/<[^>]+>/g,'')):null;};
@@ -46,7 +71,7 @@ export function parseHtml(html){
     imagesNoDimensions:imgs.filter(t=>!attr(t,'width')||!attr(t,'height')).length,
     anchors,
     schemaCount:schemas.length, schemaValid, schemaTypes,
-    htmlBytes:new TextEncoder().encode(html).length,
+    htmlBytes:Buffer.byteLength(html),
     renderBlocking, hreflangs, faviconSizes, wordCount,
     textLength:bodyText.length,
   };
@@ -215,18 +240,16 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
 }
 
-export async function listHtml(dir){
-  const out=[]; for(const e of await readdir(dir,{withFileTypes:true})){
-    if(e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules')out.push(...await listHtml(join(dir,e.name)));
-    else if(e.name.endsWith('.html'))out.push(join(dir,e.name));
-  } return out.sort();
+async function walk(dir,keep){
+  const entries=await readdir(dir,{withFileTypes:true});
+  const parts=await mapLimit(entries,16,async e=>{
+    if(e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules')return walk(join(dir,e.name),keep);
+    return keep(e)?[join(dir,e.name)]:[];
+  });
+  return parts.flat();
 }
-async function listAllFiles(dir){
-  const out=[]; for(const e of await readdir(dir,{withFileTypes:true})){
-    if(e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules')out.push(...await listAllFiles(join(dir,e.name)));
-    else if(e.isFile())out.push(join(dir,e.name));
-  } return out;
-}
+export const listHtml=async dir=>(await walk(dir,e=>e.name.endsWith('.html'))).sort();
+const listAllFiles=dir=>walk(dir,e=>e.isFile());
 const posixRel=(dir,f)=>relative(dir,f).split(sep).join('/');
 
 export const READINESS_GROUPS={
@@ -258,21 +281,20 @@ export const engineReadiness=checks=>groupScores(checks,ENGINE_GROUPS);
 export async function auditSite(dir,{base=null,cap=100}={}){
   const root=resolve(dir);
   const grab=async n=>{try{return await readFile(join(root,n),'utf8');}catch{return null;}};
-  const [robotsTxt,sitemap,llmsTxt]=[await grab('robots.txt'),await grab('sitemap.xml'),await grab('llms.txt')];
+  const [robotsTxt,sitemap,llmsTxt]=await Promise.all([grab('robots.txt'),grab('sitemap.xml'),grab('llms.txt')]);
   const fileSet=new Set((await listAllFiles(root)).map(f=>posixRel(root,f)));
   const allPages=await listHtml(root);
   const files=allPages.slice(0,cap);
   const cleanBase=base?base.replace(/\/$/,''):null;
-  const pages=[];
-  for(const file of files){
+  const pages=await mapLimit(files,16,async file=>{
     const pagePath=posixRel(root,file);
     const html=await readFile(file,'utf8');
     const urlPath=pagePath==='index.html'?'':pagePath.replace(/index\.html$/,'');
     const url=cleanBase?`${cleanBase}/${urlPath}`:null;
     const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet});
-    pages.push({path:pagePath,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:r.brokenLinks,
-      title:r.parsed.title,description:r.parsed.description});
-  }
+    return {path:pagePath,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:r.brokenLinks,
+      title:r.parsed.title,description:r.parsed.description};
+  });
   const dupes=key=>{
     const map=new Map();
     for(const pg of pages){const v=(pg[key]||'').trim().toLowerCase();if(!v)continue;
@@ -390,17 +412,73 @@ footer{color:#6b7280;font-size:14px}
 `;
 }
 
+// Audit a live site through its sitemap.xml: pages fetched in parallel with a
+// concurrency limit (default 8), robots/sitemap/llms fetched once and cached.
+export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=globalThis.fetch}={}){
+  const origin=new URL(baseUrl).origin;
+  const [robotsTxt,sitemap,llmsTxt]=await Promise.all([
+    fetchTextCached(origin+'/robots.txt',{fetchImpl}),
+    fetchTextCached(origin+'/sitemap.xml',{fetchImpl}),
+    fetchTextCached(origin+'/llms.txt',{fetchImpl})]);
+  let urls=parseSitemapUrls(sitemap).filter(u=>/^https?:\/\//.test(u));
+  if(!urls.length)urls=[baseUrl];
+  const totalPages=urls.length;
+  urls=[...new Set(urls)].slice(0,cap);
+  const fetched=await mapLimit(urls,concurrency,async url=>{
+    const html=await fetchTextCached(url,{fetchImpl});
+    return html==null?null:{url,html};
+  });
+  const pages=fetched.filter(Boolean).map(({url,html})=>{
+    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url});
+    let path;try{path=new URL(url).pathname;}catch{path=url;}
+    return {path,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:[],
+      title:r.parsed.title,description:r.parsed.description};
+  });
+  if(!pages.length)throw new Error(`Could not fetch any page from ${baseUrl}`);
+  const dupes=key=>{
+    const map=new Map();
+    for(const pg of pages){const v=(pg[key]||'').trim().toLowerCase();if(!v)continue;
+      if(!map.has(v))map.set(v,[]);map.get(v).push(pg.path);}
+    return [...map.entries()].filter(([,ps])=>ps.length>1).map(([value,ps])=>({value,pages:ps}));
+  };
+  const duplicateTitles=dupes('title'),duplicateDescriptions=dupes('description');
+  const siteChecks=[
+    C('duplicate-titles',5,duplicateTitles.length===0,
+      duplicateTitles.length?duplicateTitles.map(d=>`"${d.value}" on ${d.pages.join(', ')}`).join('; '):'all titles unique',
+      'Give every page a unique title.'),
+    C('duplicate-descriptions',5,duplicateDescriptions.length===0,
+      duplicateDescriptions.length?duplicateDescriptions.map(d=>`same description on ${d.pages.join(', ')}`).join('; '):'all descriptions unique',
+      'Give every page a unique meta description.'),
+  ];
+  const avg=pages.reduce((a,p)=>a+p.score,0)/pages.length;
+  const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
+  const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
+  const score=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const fixCounts=new Map();
+  for(const pg of pages)for(const f of pg.topFixes){
+    const cur=fixCounts.get(f.id)||{...f,pages:0};cur.pages++;fixCounts.set(f.id,cur);}
+  const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
+  const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
+    ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
+  const allChecks=[...pages.flatMap(pg=>pg.checks),...siteChecks];
+  return {site:true,remote:true,score,pageCount:pages.length,totalPages,capped:totalPages>cap,
+    readiness:rankingReadiness(allChecks),engines:engineReadiness(allChecks),
+    pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks:[],topFixes,checks:siteChecks};
+}
+
 export async function loadTarget(target){
   if(/^https?:\/\//.test(target)){
     const res=await fetch(target,{redirect:'follow'}); if(!res.ok)throw new Error(`HTTP ${res.status} for ${target}`);
     const html=await res.text(); const origin=new URL(target).origin;
-    const grab=async p=>{try{const r=await fetch(origin+p);return r.ok?await r.text():null;}catch{return null;}};
-    return {html,url:target,isDir:false,robotsTxt:await grab('/robots.txt'),sitemap:await grab('/sitemap.xml'),llmsTxt:await grab('/llms.txt')};
+    const [robotsTxt,sitemap,llmsTxt]=await Promise.all([
+      fetchTextCached(origin+'/robots.txt'),fetchTextCached(origin+'/sitemap.xml'),fetchTextCached(origin+'/llms.txt')]);
+    return {html,url:target,isDir:false,robotsTxt,sitemap,llmsTxt};
   }
   const st=await stat(target); const dir=st.isDirectory()?target:dirname(target);
   const file=st.isDirectory()?join(target,'index.html'):target;
   const html=await readFile(file,'utf8');
   const grab=async n=>{try{return await readFile(join(dir,n),'utf8');}catch{return null;}};
-  return {html,dir,file,isDir:st.isDirectory(),robotsTxt:await grab('robots.txt'),sitemap:await grab('sitemap.xml'),llmsTxt:await grab('llms.txt')};
+  const [robotsTxt,sitemap,llmsTxt]=await Promise.all([grab('robots.txt'),grab('sitemap.xml'),grab('llms.txt')]);
+  return {html,dir,file,isDir:st.isDirectory(),robotsTxt,sitemap,llmsTxt};
 }
 export {basename};

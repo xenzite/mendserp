@@ -1,6 +1,6 @@
 {
   "author": "Manjorul Islam Rifat (xenzite)",
-  "description": "SEO audit that fixes itself — inside any AI coding agent.",
+  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent.",
   "engines": {
     "node": ">=20"
   },
@@ -10,8 +10,9 @@
     "audit": "node scripts/audit.mjs",
     "demo": "node scripts/audit.mjs test/fixtures/bad-site --out examples/demo-report.md",
     "fix": "node scripts/fix.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "type": "module",
-  "version": "0.3.0"
+  "version": "0.3.1"
 }

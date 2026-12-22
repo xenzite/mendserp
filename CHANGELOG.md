@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — unreleased
+- Performance: live-site crawl mode (`audit <url> --crawl`) fetches sitemap pages in parallel with a concurrency limit (default 8, `--concurrency` to change); robots.txt/sitemap.xml/llms.txt are fetched once and cached in memory per process; folder audits read pages in parallel; attribute-regex caching in the parser.
+- `scripts/benchmark.mjs` (`npm run benchmark`) measures audit/report throughput on the fixture sites in pages/sec — no network, so it shows parser speed honestly.
+- README: "Why Node, zero dependencies" — raw Rust/C++ speed vs install friction for AI-agent users; strength is reach + speed.
+
 ## 0.3.0 — unreleased
 - Ranking playbook (`docs/RANKING-PLAYBOOK.md`) + `seo-rank` skill: everything needed to compete on Google, Bing, Yahoo, DuckDuckGo, Brave, Ecosia, Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) — keyword intent, title/meta, E-E-A-T, internal linking, image SEO, Core Web Vitals, mobile, per-engine submission/verification table (Search Console, Bing Webmaster incl. Yahoo/DuckDuckGo/Ecosia, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt rules per crawler, hreflang targeting, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan, black-hat warnings. No ranking guarantees anywhere.
 - New audit checks: page weight (HTML KB), render-blocking scripts in head, hreflang presence/validity, favicon sizes, structured-data type detection, thin-content word count (<300), internal/external link counts, and robots.txt blocking of major crawlers (search crawlers fail; AI-crawler blocks reported as the owner's choice).

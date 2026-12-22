@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 import { writeFile, stat } from 'node:fs/promises';
-import { loadTarget, auditHtml, auditSite, renderReport, renderHtmlReport } from './lib/seo.mjs';
+import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport } from './lib/seo.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--json] [--out report.md] [--html report.html] [--base https://example.com] [--lang bn]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--concurrency 8] [--json] [--out report.md] [--html report.html] [--base https://example.com] [--lang bn]');process.exit(2);}
 const base=flagVal('--base');
 let result;
-if(!/^https?:\/\//.test(target)&&(await stat(target)).isDirectory()){
+if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
+  // Whole live site via sitemap.xml, pages fetched in parallel.
+  result=await auditRemoteSite(target,{concurrency:Math.max(1,+flagVal('--concurrency')||8)});
+}else if(!/^https?:\/\//.test(target)&&(await stat(target)).isDirectory()){
   result=await auditSite(target,{base});
 }else{
   const data=await loadTarget(target);

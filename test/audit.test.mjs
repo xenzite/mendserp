@@ -192,3 +192,49 @@ test('ranking readiness + per-engine readiness in reports',async()=>{
   assert.ok(rankingReadiness(bad.checks).Content<100);
   assert.ok(engineReadiness(bad.checks).Google<100);
 });
+
+import { mapLimit, fetchTextCached, clearFetchCache, parseSitemapUrls, auditRemoteSite } from '../scripts/lib/seo.mjs';
+
+test('mapLimit preserves order and respects concurrency',async()=>{
+  let active=0,maxActive=0;
+  const out=await mapLimit([30,10,20,5,15],2,async ms=>{
+    active++;maxActive=Math.max(maxActive,active);
+    await new Promise(r=>setTimeout(r,ms));active--;return ms*2;
+  });
+  assert.deepEqual(out,[60,20,40,10,30]);
+  assert.ok(maxActive<=2,`maxActive ${maxActive}`);
+});
+
+test('fetch cache: robots/sitemap fetched once per process',async()=>{
+  clearFetchCache();
+  let calls=0;
+  const fetchImpl=async()=>{calls++;return {ok:true,text:async()=>'User-agent: *\nAllow: /\n'};};
+  const [a,b]=await Promise.all([
+    fetchTextCached('https://example.com/robots.txt',{fetchImpl}),
+    fetchTextCached('https://example.com/robots.txt',{fetchImpl})]);
+  assert.equal(a,b);assert.equal(calls,1);
+  clearFetchCache();
+  await fetchTextCached('https://example.com/robots.txt',{fetchImpl});
+  assert.equal(calls,2);
+});
+
+test('sitemap crawl: parallel page fetch, site score, cached aux files',async()=>{
+  clearFetchCache();
+  const page=n=>`<html lang="en"><head><title>Page ${n} unique title here</title></head><body><h1>Page ${n}</h1></body></html>`;
+  const counts={};
+  const fetchImpl=async url=>{
+    counts[url]=(counts[url]||0)+1;
+    const body=url.endsWith('/robots.txt')?'User-agent: *\nAllow: /\n'
+      :url.endsWith('/sitemap.xml')?`<?xml version="1.0"?><urlset>${[1,2,3].map(n=>`<url><loc>https://example.com/p${n}</loc></url>`).join('')}</urlset>`
+      :url.endsWith('/llms.txt')?'# Example\n'
+      :page(url.slice(-1));
+    return {ok:true,text:async()=>body};
+  };
+  assert.deepEqual(parseSitemapUrls('<urlset><url><loc>https://example.com/a</loc></url></urlset>'),['https://example.com/a']);
+  const r=await auditRemoteSite('https://example.com/',{fetchImpl,concurrency:2});
+  assert.equal(r.site,true);assert.equal(r.remote,true);assert.equal(r.pageCount,3);
+  assert.ok(r.pages.every(p=>typeof p.score==='number'));
+  assert.equal(counts['https://example.com/robots.txt'],1);
+  assert.equal(counts['https://example.com/sitemap.xml'],1);
+  assert.match(renderReport(r,'https://example.com/'),/Site score/);
+});
