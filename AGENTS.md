@@ -1,0 +1,19 @@
+# Ranklume — instructions for AI coding agents
+
+Ranklume is a universal SEO audit-and-fix toolkit. It works with any AI coding agent (Codex, Cursor, Gemini CLI, Copilot, Windsurf, Claude Code) and as a plain CLI. No API keys, no dependencies, Node ≥ 20.
+
+## How to use it
+
+1. Read the matching skill first: `skills/seo-quick/SKILL.md` (audit), `skills/seo-fix/SKILL.md` (apply fixes), `skills/seo-schema/SKILL.md` (structured data), `skills/seo-geo/SKILL.md` (AI-search readiness).
+2. Audit: `node scripts/audit.mjs <url|file|dir>` — add `--json` for structured output, `--out report.md` to save. Explain the score and top fixes in plain language; offer the Bangla summary when the user prefers Bangla.
+3. Fix: always dry-run first — `node scripts/fix.mjs <dir> --base <site-url>` — and show the plan. Only with the user's approval re-run with `--write`, on a branch, and show the diff. Never auto-merge.
+4. Re-run the audit after fixing to prove the score improved.
+
+## Safety rules (never break)
+
+- Dry-run by default; nothing is written without `--write` and user approval.
+- Never invent content: no fake meta descriptions, ratings, prices, or reviews. Items marked `MANUAL` need real content from the user.
+- Never overwrite existing `robots.txt`, `sitemap.xml`, or `llms.txt`.
+- A score is a checklist result, not a ranking guarantee. Never promise Google or AI-search placement, citations, or traffic.
+
+Install per tool: see `docs/INSTALL.md`.

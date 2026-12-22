@@ -1,0 +1,6 @@
+# Demo Bakery
+
+> Fresh bread every morning in Dhaka.
+
+## Pages
+- [Home](https://example.com/)

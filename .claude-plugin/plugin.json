@@ -1,0 +1,27 @@
+{
+  "author": {
+    "name": "Manjorul Islam Rifat",
+    "url": "https://github.com/xenzite"
+  },
+  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Fast zero-setup audit, safe deterministic fixes, English + Bangla reports. Works with Claude Code, Codex, Cursor, Gemini CLI, Copilot, Windsurf, or plain CLI.",
+  "homepage": "https://github.com/xenzite/ranklume",
+  "keywords": [
+    "seo",
+    "claude-code",
+    "codex",
+    "cursor",
+    "gemini-cli",
+    "copilot",
+    "windsurf",
+    "ai-agent",
+    "geo",
+    "aeo",
+    "schema",
+    "sitemap",
+    "llms-txt"
+  ],
+  "license": "MIT",
+  "name": "ranklume",
+  "repository": "https://github.com/xenzite/ranklume",
+  "version": "0.1.0"
+}

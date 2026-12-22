@@ -1,0 +1,17 @@
+{
+  "author": "Manjorul Islam Rifat (xenzite)",
+  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent.",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "ranklume",
+  "scripts": {
+    "audit": "node scripts/audit.mjs",
+    "demo": "node scripts/audit.mjs test/fixtures/bad-site --out examples/demo-report.md",
+    "fix": "node scripts/fix.mjs",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
