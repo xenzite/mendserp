@@ -297,7 +297,7 @@ test('csv report + drift compare',async()=>{
   const bad=await auditSite(join(root,'test/fixtures/multi-site'),{base:'https://example.com'});
   const csv=renderCsvReport(bad,'multi');
   assert.match(csv,/"target","page","score","check"/); assert.match(csv,/"canonical","fail"/);
-  const good={score:100,checks:[{id:'canonical',status:'pass'}]};
+  const good={score:100,site:true,pages:bad.pages.map(pg=>({path:pg.path,checks:pg.checks.map(c=>({...c,status:'pass',detail:'ok',proof:{...c.proof,status:'pass',observed:'ok'}}))})),siteChecks:bad.siteChecks.map(c=>({...c,status:'pass'}))};
   const d=compareReports(bad,good);
   assert.ok(d.delta>0); assert.ok(d.fixed.includes('canonical')); assert.equal(d.regressed.length,0);
   assert.match(renderDrift(d),/drift report/); assert.match(renderDrift(d),/▲ improved/);
@@ -434,4 +434,29 @@ test('v0.8.1 renderWithChrome refuses non-http schemes',async()=>{
   const r=await renderWithChrome('javascript:alert(1)',{chromePath:'/bin/true'});
   assert.equal(r.available,false);
   assert.match(r.error,/Refusing/);
+});
+
+test('v0.8.2 proof traceability: recommendation traces to page/observed/exact change',async()=>{
+  const r=await auditSite(join(root,'test/fixtures/bad-site'),{base:'https://example.com'});
+  const c=r.pages[0].checks.find(x=>x.id==='canonical');
+  assert.equal(c.proof.page,'index.html');
+  assert.equal(c.proof.observed,'missing');
+  assert.match(c.proof.exactChange,/rel="canonical"/);
+  assert.ok(c.proof.recommendation&&c.proof.why&&c.proof.verify);
+  const md=renderReport(r,'bad');
+  assert.match(md,/## Proof trace/); assert.match(md,/\| `index\.html` \| canonical \| missing \|/);
+  assert.match(renderHtmlReport(r,'bad'),/Proof trace/);
+  const {renderCsvReport,compareReports,renderDrift,proofTraces}=await import('../scripts/lib/seo.mjs');
+  assert.match(renderCsvReport(r,'bad'),/proof_exact_change/);
+  assert.ok(proofTraces(r).every(t=>t.page&&t.check&&t.observed!==undefined&&t.exactChange));
+  const good=await auditSite(join(root,'test/fixtures/good-site'),{base:'https://example.com'});
+  const d=compareReports(r,good);
+  const canon=d.fixedDetails.find(t=>t.check==='canonical');
+  assert.equal(canon.page,'index.html');
+  assert.equal(canon.before.observed,'missing');
+  assert.match(canon.after.observed,/example\.com/);
+  assert.ok(d.attribution.fixedWeight>0);
+  const drift=renderDrift(d);
+  assert.match(drift,/Before: fail — observed: missing/);
+  assert.match(drift,/does not prove ranking/);
 });

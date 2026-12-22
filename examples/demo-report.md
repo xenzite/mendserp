@@ -266,6 +266,33 @@ node scripts/fix.mjs test/fixtures/bad-site --base https://example.com --write  
    - **Verify:** Open https://example.com/robots.txt in your browser — you should see the text above. Then: Re-run the audit and check that `robots-txt` now passes:
 node scripts/audit.mjs test/fixtures/bad-site
 
+## Proof trace — recommendation → page → observed → exact change
+
+Do not trust the score; trace it. Each row is one failed check on one specific page, what Mendserp actually observed there, and the recommendation. The full exact change (copy-paste code), why, steps and verify are under Problem → Solution below, and in `--json` as `proof` on every check. Save a baseline (`--json > baseline.json`), apply a change, re-audit, and `scripts/drift.mjs` shows the before/after observed values for that page and check — proof of what changed, not just a score moving.
+
+| Page | Check | Observed | Recommendation |
+|---|---|---|---|
+| `index.html` | meta-description | missing | Write a meta description that sells the click. |
+| `index.html` | canonical | missing | Add a canonical link to the preferred URL. |
+| `index.html` | h1 | 2 h1 | Use exactly one descriptive h1. |
+| `index.html` | schema | missing | Add valid Schema.org JSON-LD. |
+| `index.html` | sitemap | missing | Add sitemap.xml and reference it in robots.txt. |
+| `index.html` | viewport | missing | Add a responsive viewport meta tag. |
+| `index.html` | open-graph | missing | Add og:title, og:description and og:image. |
+| `index.html` | image-alt | 1/1 images missing alt | Add meaningful alt text to every image. |
+| `index.html` | word-count | 10 words (thin-content warning below 300) | Expand the page until it fully answers the search intent — depth beats keyword repetition. |
+| `index.html` | robots-txt | missing | Add robots.txt (allow crawling, point to sitemap). |
+| `index.html` | internal-links | 0 internal / 0 external links | Link to related pages on your own site with descriptive anchor text. |
+| `index.html` | meta-description-length | missing | Keep the meta description between 50 and 160 characters. |
+| `index.html` | schema-types | no Schema.org types detected | Add Schema.org JSON-LD with a specific @type for this page (Article, Product, LocalBusiness, FAQPage...). |
+| `index.html` | lang | missing | Set <html lang="...">. |
+| `index.html` | image-dimensions | 1/1 images missing width/height | Add width and height attributes to images to prevent layout shift. |
+| `index.html` | twitter-card | missing | Add twitter:card meta. |
+| `index.html` | llms-txt | missing | Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add). |
+| `index.html` | favicon | missing | Add a favicon. |
+| `index.html` | favicon-sizes | no favicon sizes declared | Add favicon sizes (e.g. 32x32, 180x180 apple-touch-icon) or an SVG favicon. |
+| `index.html` | external-links | 0 external / 0 internal links | Cite credible external sources where you make claims. |
+
 ## Problem → Solution (every failed check)
 
 ### ❌ meta-description

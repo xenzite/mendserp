@@ -359,6 +359,22 @@ export function attachSolutions(checks,ctx={}){
   return checks;
 }
 
+// Proof traceability: every check (pass or fail) carries a trace a sceptical
+// reader can follow without trusting the score — which page, what was
+// observed there, the exact recommended change, why, and how to verify.
+// Drift compares these traces before/after, so "improved" always names the
+// specific page and the specific change that flipped the check.
+export function attachProof(checks,page){
+  for(const c of checks){
+    c.page=page;
+    c.proof={page,check:c.id,status:c.status,severity:c.severity,weight:c.weight,
+      observed:c.detail,evidence:c.evidence||`${page} — observed: ${c.detail}`,
+      recommendation:c.fix,exactChange:c.solution||c.fix,
+      why:c.why||(FIX_HELP[c.id]||{}).why||'',
+      verify:c.verify||'Re-run the audit; this check should read pass with the new observed value.'};
+  }
+  return checks;
+}
 
 export const CRITICAL_CHECKS=['indexable','robots-crawlers'];
 // A critical failure (noindex / search crawlers blocked) can hide a page
@@ -531,6 +547,7 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
     'Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell.'));
   for(const c of checks)c.evidence=`${url||pagePath||target||'page'} — observed: ${c.detail}`;
   attachSolutions(checks,{p,url,target:target||url,base,fixTarget,broken});
+  attachProof(checks,pagePath||url||target||'page');
   const total=checks.reduce((a,c)=>a+c.weight,0), got=checks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   return {score:Math.min(Math.round(got/total*100),checks.some(c=>c.status==='fail'&&c.severity==='critical')?CRITICAL_SCORE_CAP:100),parsed:p,checks,critical:checks.filter(c=>c.status==='fail'&&c.severity==='critical'),brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
@@ -626,6 +643,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
     'Put the identical full hreflang set (including x-default) on every language version so each version links back to the others.'));
   for(const c of siteChecks)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
   attachSolutions(siteChecks,{base:cleanBase,target:dir,fixTarget:dir,broken:brokenLinks});
+  attachProof(siteChecks,'(site-wide)');
   const avg=pages.length?pages.reduce((a,p)=>a+p.score,0)/pages.length:0;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
@@ -701,6 +719,25 @@ function renderProblemSolution(result){
   const items=failed.map(c=>`### ❌ ${c.id}${c.pages&&c.pages>1?` (${c.pages} pages)`:''}\n\n- **Problem:** ${c.problem||c.detail}\n- **Why:** ${c.why||''}${solutionBlock(c,'').replace(/^\n- \*\*Problem:\*\*[^\n]*/,'')}`).join('\n\n');
   return `## Problem → Solution (every failed check)\n\n${items}\n\n`;
 }
+// Recommendation -> page -> observed -> exact change -> verify, for every
+// failed check instance. This is the audit trail behind the score.
+export function proofTraces(result){
+  const out=[];
+  const add=(checks,page)=>{for(const c of checks||[])if(c.status==='fail')
+    out.push(c.proof||{page:c.page||page,check:c.id,status:c.status,severity:c.severity,weight:c.weight,
+      observed:c.detail,evidence:c.evidence||'',recommendation:c.fix,exactChange:c.solution||c.fix,
+      why:c.why||'',verify:c.verify||'Re-run the audit.'});};
+  if(result.site){for(const pg of result.pages||[])add(pg.checks,pg.path);add(result.siteChecks,'(site-wide)');}
+  else add(result.checks,result.target||'page');
+  return out.sort((a,b)=>(b.weight||0)-(a.weight||0));
+}
+function renderProofTrace(result){
+  const traces=proofTraces(result);
+  if(!traces.length)return '## Proof trace\n\nNo failed checks — nothing to trace. Every recommendation below would name its page, the observed value, and the exact change.\n\n';
+  const shown=traces.slice(0,50);
+  const rows=shown.map(t=>`| \`${String(t.page).replace(/\|/g,'\\|')}\` | ${t.check} | ${String(t.observed).replace(/\|/g,'\\|')} | ${String(t.recommendation).replace(/\|/g,'\\|')} |`).join('\n');
+  return `## Proof trace — recommendation → page → observed → exact change\n\nDo not trust the score; trace it. Each row is one failed check on one specific page, what Mendserp actually observed there, and the recommendation. The full exact change (copy-paste code), why, steps and verify are under Problem → Solution below, and in \`--json\` as \`proof\` on every check. Save a baseline (\`--json > baseline.json\`), apply a change, re-audit, and \`scripts/drift.mjs\` shows the before/after observed values for that page and check — proof of what changed, not just a score moving.\n\n| Page | Check | Observed | Recommendation |\n|---|---|---|---|\n${rows}\n${traces.length>shown.length?`\n_Showing ${shown.length} of ${traces.length} traces; the JSON report contains every one._\n`:''}\n`;
+}
 function renderReadiness(result){
   if(!result.readiness)return '';
   const rows=Object.entries(result.readiness).map(([k,v])=>`| ${k} | \`${progressBar(v)}\` |`).join('\n');
@@ -718,12 +755,12 @@ export function renderReport(result,target,lang='en'){
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
@@ -738,6 +775,8 @@ export function renderHtmlReport(result,target){
   if(result.site){for(const pg of result.pages)collect(pg.checks,1);collect(result.siteChecks.filter(c=>!failedById.has(c.id)),result.pageCount);}
   else collect(result.checks,1);
   const problemSolution=failedById.size?`<h2>Problem → Solution (every failed check)</h2>${[...failedById.values()].sort((a,b)=>b.weight-a.weight).map(c=>`<h3>✗ ${escapeHtml(c.id)}${c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''}</h3><p><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><span class="muted">Why: ${escapeHtml(c.why||'')}</span></p>${solutionHtml(c).replace(/^<br><strong>Problem:<\/strong>[^<]*/,'')}`).join('')}`:'';
+  const traces=proofTraces(result);
+  const proofHtml=`<h2>Proof trace — recommendation → page → observed → exact change</h2><p class="muted">Do not trust the score; trace it. Each row is one failed check on one specific page and what was observed there. Full exact change, why, steps and verify are under Problem → Solution; JSON carries <code>proof</code> on every check, and drift compares before/after observed values per page.</p>${traces.length?`<table><thead><tr><th>Page</th><th>Check</th><th>Observed</th><th>Recommendation</th></tr></thead><tbody>${traces.slice(0,50).map(t=>`<tr><td><code>${escapeHtml(t.page)}</code></td><td><code>${escapeHtml(t.check)}</code></td><td>${escapeHtml(t.observed)}</td><td>${escapeHtml(t.recommendation)}</td></tr>`).join('')}</tbody></table>${traces.length>50?`<p class="muted">Showing 50 of ${traces.length} traces; JSON contains every one.</p>`:''}`:'<p>No failed checks — nothing to trace.</p>'}`;
   const steps=result.topFixes.length?nextSteps(result).map(s=>`<li>${escapeHtml(s.replace(/^\d+\. /,'').replace(/\*\*/g,''))}</li>`).join(''):'<li>Nothing urgent — re-run Mendserp after your next content change.</li>';
   const body=result.site?`
     <h2>Pages (${result.pageCount}${result.capped?` of ${result.totalPages}`:''})</h2>
@@ -778,7 +817,7 @@ ${(result.critical&&result.critical.length)?`<div class="card" style="border-col
 <h2>Per-engine readiness</h2>
 <table><thead><tr><th>Engine</th><th>Readiness</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.engines||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
 <p class="muted">On-page signals only — no score guarantees a top position on any engine.</p>
-<h2>Top fixes</h2><ol>${fixes}</ol>${problemSolution}<h2>Your next 3 steps</h2><ol>${steps}</ol></div>
+<h2>Top fixes</h2><ol>${fixes}</ol>${proofHtml}${problemSolution}<h2>Your next 3 steps</h2><ol>${steps}</ol></div>
 <footer>Generated by Mendserp. A score is a checklist result, not a ranking guarantee.</footer>
 </main></body></html>
 `;
@@ -828,6 +867,7 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
     'Put the identical full hreflang set (including x-default) on every language version so each version links back to the others.'));
   for(const c of siteChecks)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
   attachSolutions(siteChecks,{base:origin,target:baseUrl});
+  attachProof(siteChecks,'(site-wide)');
   const avg=pages.reduce((a,p)=>a+p.score,0)/pages.length;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
@@ -866,24 +906,65 @@ export {basename};
 // CSV report (opens in Excel/Sheets): one row per check instance.
 const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
 export function renderCsvReport(result,target){
-  const rows=[['target','page','score','check','status','severity','detail','evidence','problem','why','impact','effort','solution','verify']];
-  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.severity||'',c.detail,c.evidence||'',c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'']);};
+  const rows=[['target','page','score','check','status','severity','detail','evidence','problem','why','impact','effort','solution','verify','proof_page','proof_observed','proof_exact_change']];
+  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.severity||'',c.detail,c.evidence||'',c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'',c.proof?.page||page,c.proof?.observed||c.detail,c.proof?.exactChange||c.solution||c.fix]);};
   if(result.site){for(const p of result.pages)push(p.path,p.score,p.checks);push('(site-wide)',result.score,result.siteChecks);}
   else push('',result.score,result.checks);
   return rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
 }
 
-// Drift: compare two audit JSON results (baseline vs current).
+// Drift: compare two audit JSON results (baseline vs current), per page and
+// per check — not just check ids. Every transition names the page, the
+// before/after observed values, and the exact change that was recommended,
+// so "improved" is traceable to a specific change on a specific page.
+// Honest limit: this proves the checklist state changed; it does not prove
+// ranking/traffic causation, and the report says so.
 export function compareReports(before,after){
-  const failIds=r=>{const s=new Map();const add=cs=>{for(const c of cs||[])if(c.status==='fail')s.set(c.id,(s.get(c.id)||0)+1);};
-    if(r.site){for(const p of r.pages||[])add(p.checks);add(r.siteChecks);}else add(r.checks);return s;};
-  const b=failIds(before),a=failIds(after);
-  const fixed=[...b.keys()].filter(id=>!a.has(id));
-  const regressed=[...a.keys()].filter(id=>!b.has(id));
-  const stillFailing=[...a.keys()].filter(id=>b.has(id));
-  return {scoreBefore:before.score,scoreAfter:after.score,delta:after.score-before.score,fixed,regressed,stillFailing};
+  const instances=r=>{
+    const map=new Map();
+    const add=(checks,page)=>{for(const c of checks||[]){
+      const pg=c.proof?.page||c.page||page||'page';
+      map.set(`${pg}\u0000${c.id}`,{page:pg,check:c.id,status:c.status,weight:c.weight||0,
+        observed:c.proof?.observed||c.detail||'',evidence:c.evidence||c.proof?.evidence||'',
+        recommendation:c.proof?.recommendation||c.fix||'',exactChange:c.proof?.exactChange||c.solution||c.fix||'',
+        verify:c.proof?.verify||c.verify||''});}};
+    if(r.site){for(const p of r.pages||[])add(p.checks,p.path);add(r.siteChecks,'(site-wide)');}
+    else add(r.checks,r.target||'page');
+    return map;};
+  const b=instances(before),a=instances(after);
+  // Old baselines (pre-proof) may name the page differently; if a check has
+  // exactly one instance on each side, pair them by check id.
+  const count=(m,id)=>[...m.values()].filter(v=>v.check===id).length;
+  for(const [key,x] of [...b])if(!a.has(key)&&count(b,x.check)===1&&count(a,x.check)===1){
+    const [ak,av]=[...a].find(([,v])=>v.check===x.check);a.delete(ak);a.set(key,{...av,page:x.page});}
+  const transitions=[];
+  for(const key of new Set([...b.keys(),...a.keys()])){
+    const x=b.get(key),y=a.get(key);
+    const kind=!x?'added':!y?'removed':x.status==='fail'&&y.status==='pass'?'fixed'
+      :x.status==='pass'&&y.status==='fail'?'regressed':y.status==='fail'?'still-failing':'still-passing';
+    transitions.push({page:(y||x).page,check:(y||x).check,kind,weight:(y||x).weight,
+      before:x?{status:x.status,observed:x.observed,evidence:x.evidence}:null,
+      after:y?{status:y.status,observed:y.observed,evidence:y.evidence}:null,
+      recommendation:(x||y).recommendation,exactChange:(x||y).exactChange,verify:(y||x).verify});
+  }
+  transitions.sort((p,q)=>(q.weight-p.weight)||p.page.localeCompare(q.page)||p.check.localeCompare(q.check));
+  const ids=kind=>[...new Set(transitions.filter(t=>t.kind===kind).map(t=>t.check))];
+  const fixed=ids('fixed'),regressed=ids('regressed'),stillFailing=ids('still-failing');
+  // Score attribution: weight of checks that flipped, named per page above.
+  // This explains the checklist delta; it is not a ranking claim.
+  const weightOf=kind=>transitions.filter(t=>t.kind===kind).reduce((n,t)=>n+(t.weight||0),0);
+  return {scoreBefore:before.score,scoreAfter:after.score,delta:after.score-before.score,
+    fixed,regressed,stillFailing,transitions,
+    fixedDetails:transitions.filter(t=>t.kind==='fixed'),
+    regressedDetails:transitions.filter(t=>t.kind==='regressed'),
+    stillFailingDetails:transitions.filter(t=>t.kind==='still-failing'),
+    attribution:{fixedWeight:weightOf('fixed'),regressedWeight:weightOf('regressed'),
+      note:'Weights of flipped checks explain the checklist score movement. They do not prove ranking or traffic causation.'}};
 }
 export function renderDrift(d){
   const arrow=d.delta>0?'▲ improved':d.delta<0?'▼ regressed':'■ unchanged';
-  return `# Mendserp drift report\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\n## Fixed (${d.fixed.length})\n${d.fixed.map(id=>`- ✅ ${id}`).join('\n')||'- none'}\n\n## New problems (${d.regressed.length})\n${d.regressed.map(id=>`- ❌ ${id} — re-run the audit for Problem → Solution A-Z steps`).join('\n')||'- none'}\n\n## Still failing (${d.stillFailing.length})\n${d.stillFailing.map(id=>`- ⚠️ ${id}`).join('\n')||'- none'}\n`;
+  const line=t=>`- **${t.check}** on \`${t.page}\`\n  - Before: ${t.before?`${t.before.status} — observed: ${t.before.observed}`:'(not in baseline)'}\n  - After: ${t.after?`${t.after.status} — observed: ${t.after.observed}`:'(not in current)'}\n  - Exact change recommended: ${String(t.exactChange||t.recommendation||'').split('\n')[0]}`;
+  const section=(title,list,empty)=>`## ${title} (${list.length})\n${list.map(line).join('\n')||empty}\n`;
+  const fixed=d.fixedDetails||[],regressed=d.regressedDetails||[],still=d.stillFailingDetails||[];
+  return `# Mendserp drift report — proof of what changed\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\nWhy the score moved: checks worth ${d.attribution?.fixedWeight??0} weight flipped fail → pass, checks worth ${d.attribution?.regressedWeight??0} flipped pass → fail. Each flip below names its page and before/after observed values, so you can trace the improvement to a specific change instead of trusting the number. This proves the checklist state changed — it does not prove ranking or traffic causation.\n\n${section('Fixed — fail → pass, with proof',fixed,'- none')}\n${section('New problems — pass → fail, with proof',regressed,'- none')}\n${section('Still failing',still,'- none')}`;
 }

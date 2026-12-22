@@ -109,7 +109,7 @@ regressed. This is how you prove a deploy did not break SEO.
 node scripts/audit.mjs https://example.com --crawl --json > baseline.json
 # ... deploy / wait a month ...
 node scripts/audit.mjs https://example.com --crawl --json > current.json
-node scripts/drift.mjs baseline.json current.json          # human report
+node scripts/drift.mjs baseline.json current.json          # human report with per-page before/after proof
 node scripts/drift.mjs baseline.json current.json --json   # machine output
 ```
 

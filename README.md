@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.8.1-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.8.1"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.8.2-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.8.2"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -171,7 +171,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | Ranking readiness | Every report groups scores into **Technical / Content / Authority / AI-search** plus **per-engine readiness** for Google, the Bing family (Bing, Yahoo, DuckDuckGo, Ecosia), Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) |
 | Ranking playbook | [docs/RANKING-PLAYBOOK.md](docs/RANKING-PLAYBOOK.md) + `seo-rank` skill: keyword intent, E-E-A-T, Core Web Vitals, per-engine submission (Search Console, Bing Webmaster, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt crawler choices, hreflang, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan |
 | CSV report | `--csv report.csv` writes one row per check — opens in Excel/Sheets, ready for clients, tickets or CI artifacts |
-| Drift / baseline compare | Save an audit as a dated baseline (`--json > baseline.json`), then `node scripts/drift.mjs baseline.json current.json` shows score movement, fixed checks, new regressions and still-failing items — exit code `1` on regression, CI-friendly |
+| Drift / baseline compare | Save an audit as a dated baseline (`--json > baseline.json`), then `node scripts/drift.mjs baseline.json current.json` shows score movement, fixed checks, new regressions and still-failing items — exit code `1` on regression, CI-friendly. **Proof traceability:** every check carries a `proof` trace (page → observed → exact change → verify) in JSON/Markdown/HTML/CSV, and drift shows per-page before/after observed values with weight attribution — trace an improvement to a specific change, not just a score moving (checklist proof, not a ranking claim) |
 | IndexNow submit | `node scripts/indexnow.mjs <url> --key YOUR_KEY` notifies Bing/Yandex-family engines that a URL changed; dry-run by default, `--write` to submit, key stays yours (flag or `INDEXNOW_KEY`) |
 | Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → **Evidence** (exact page + what was observed) → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |

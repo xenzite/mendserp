@@ -73,11 +73,11 @@ if(!hp.schemaValid&&!(base&&siteName))noteManual('add Schema.org JSON-LD (needs 
 const planLines=[];
 for(const c of changed){
   planLines.push(`${c.rel}:`);
-  for(const line of c.added)planLines.push(`  + ${line}`);
+  for(const line of c.added)planLines.push(`  - (missing before)\n  + ${line}`);
 }
 for(const n of Object.keys(newFiles))planLines.push(n==='suggested-schema.json'
   ?'Create suggested-schema.json (WebSite/Organization skeleton from your existing site name — review it, then add it to your page yourself; Mendserp never injects schema automatically)'
-  :`Create ${n}`);
+  :`Create ${n}:\n  - (file missing before)\n`+newFiles[n].trimEnd().split('\n').map(l=>'  + '+l).join('\n'));
 const manualLines=[...manual.entries()].map(([msg,pages])=>
   `MANUAL: ${msg} — ${pages.length} page(s): ${pages.slice(0,5).join(', ')}${pages.length>5?', …':''}`);
 if(!planLines.length&&!manualLines.length)console.log('Nothing to fix.');

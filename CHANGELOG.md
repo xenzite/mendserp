@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 — 2026-12-22
+- **Proof traceability** (from Reddit feedback: "when it says a page improved, can it show me exactly what changed and why?"): every check now carries a `proof` trace in JSON — page, observed value, evidence, recommendation, exact change, why, verify. Markdown/HTML reports gain a **Proof trace** table (recommendation → page → observed → exact change) for every failed check instance; CSV gains `proof_page`/`proof_observed`/`proof_exact_change` columns.
+- **Drift with before/after proof:** `scripts/drift.mjs` now compares per page + per check, not just check ids. Fixed/regressed/still-failing entries name the page, before/after observed values, and the exact change that was recommended, plus weight attribution explaining why the score moved — with the honest limit stated: this proves the checklist state changed, not ranking/traffic causation. `--json` includes `transitions` and `attribution`.
+- **Fix dry-run diff:** planned additions now show `- (missing before)` / `+ <exact line>` per page, and new files (robots.txt/sitemap.xml/llms.txt) show their full before/after content diff before anything is written.
+- Tests: Node 30, Python 12.
+
 ## 0.8.1 — 2026-12-22
 - **Renamed to Mendserp** (formerly Ranklume; the old name collided with an unrelated UK SEO service at ranklume.com). Repository: https://github.com/xenzite/mendserp
 - **Optional `--render` headless diff** (Node edition): `node scripts/audit.mjs <url|file|dir> --render` renders the page in a system Chrome/Chromium you already have and diffs served HTML vs post-JavaScript DOM — words/links/images plus title, meta description, canonical, H1, Open Graph, Twitter, lang, viewport and schema types, each marked same / only-rendered / only-served / changed, with a plain verdict. Core stays lightweight raw HTML with zero dependencies: nothing is downloaded, `--chrome /path` or `MENDSERP_CHROME` points at your browser, and with no Chrome installed the audit still runs and prints clear setup instructions. The score still grades the served HTML. Markup inside `<script>` strings no longer counts as served headings/links/images. Tests: Node 29, Python 12.
