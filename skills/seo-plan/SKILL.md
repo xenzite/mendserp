@@ -9,7 +9,7 @@ The audit shows many failures and the user asks 'what first?', or a new site nee
 
 **Ask for first:** Site URL/folder, business goal (calls, orders, signups), hours per week the user can spend, and any deadline (launch, season, campaign).
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -31,7 +31,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** Full audit; `topFixes` ordering (weight × pages affected) seeds the priority list.
+- **Mendserp audit checks:** Full audit; `topFixes` ordering (weight × pages affected) seeds the priority list.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Business priorities, seasonality, developer availability, budget, existing console/analytics data, competitor moves during the quarter.
 

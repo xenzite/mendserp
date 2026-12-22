@@ -9,7 +9,7 @@ The user wants to know if SEO broke after a deploy, or wants a monthly 'did anyt
 
 **Ask for first:** Site URL/folder, deploy cadence, and where baselines may be stored (repo or reports folder). Agree what counts as urgent (blockers) vs noise.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -34,7 +34,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** All checks, diffed over time; especially blockers and site-wide duplicates.
+- **Mendserp audit checks:** All checks, diffed over time; especially blockers and site-wide duplicates.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Console coverage/impression drift, traffic seasonality, competitor changes, deploy log correlation, uptime/certificate expiry.
 
@@ -53,7 +53,7 @@ to put it. Worked example for this skill:
   ```
 - **Steps:**
   1. Run `node scripts/drift.mjs baseline.json current.json` to list flipped checks and page counts.
-  2. Restore canonical/schema output in the theme template; dry-run any Fixlume fix first.
+  2. Restore canonical/schema output in the theme template; dry-run any Mendserp fix first.
   3. Re-audit, confirm bars return to baseline, then save the new dated baseline.
 - **Verify:** Post-fix audit matches or beats baseline bars; the drift report and new baseline are stored with the date.
 

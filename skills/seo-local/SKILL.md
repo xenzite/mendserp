@@ -9,7 +9,7 @@ A physical business or service-area business wants customers from its city/area,
 
 **Ask for first:** Exact business name, address (or service area), phone, opening hours, category, and the Google Business Profile link if one exists. Use only details the owner confirms.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `schema`, `schema-types`, `title`, `meta-description`, `viewport`, `canonical`, `open-graph`, `indexable`.
+- **Mendserp audit checks:** `schema`, `schema-types`, `title`, `meta-description`, `viewport`, `canonical`, `open-graph`, `indexable`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Google Business Profile completeness and category, review count/rating/recency, directory citations, map pin accuracy, photos, local backlinks (chamber, local press, suppliers).
 

@@ -1,8 +1,8 @@
-# Fixlume commands
+# Mendserp commands
 
 Everything runs locally. No API keys, no account, no dependencies.
 Requirements: Node.js 20 or newer for the main edition, or Python 3 for the
-Python edition (audit only). Run commands from the Fixlume folder unless a
+Python edition (audit only). Run commands from the Mendserp folder unless a
 path says otherwise. In Claude Code, replace `scripts/` with
 `${CLAUDE_PLUGIN_ROOT}/scripts/`.
 
@@ -36,6 +36,9 @@ Options:
 | `--html report.html` | Also write a standalone HTML report (visual bars included) |
 | `--csv report.csv` | Also write a CSV of checks (spreadsheet/CI friendly) |
 | `--lang bn` | Add a Bangla summary section (check names translated; fix steps stay in the report) |
+| `--render` | Optional: render the page in your system Chrome/Chromium (headless) and diff served HTML vs post-JavaScript DOM. Core audit stays raw HTML; nothing is downloaded |
+| `--chrome /path/to/chrome` | Browser to use for `--render` (or set `MENDSERP_CHROME`). Without it, Mendserp looks on PATH and in standard install locations |
+| `--render-timeout 30000` | Milliseconds to wait for rendering (default 30000) |
 
 Examples:
 
@@ -48,6 +51,9 @@ node scripts/audit.mjs https://example.com --crawl
 
 # Local build folder, with the real domain so canonicals can be checked
 node scripts/audit.mjs ./dist --base https://example.com --out report.md --html report.html
+
+# SPA site? Compare served HTML with what JavaScript renders (needs Chrome/Chromium installed)
+node scripts/audit.mjs https://example.com --render
 
 # Dated baseline for drift comparison (see the seo-drift skill)
 node scripts/audit.mjs https://example.com --crawl --json > baseline-2026-12-22.json
@@ -84,7 +90,7 @@ What it can do, deterministically, from facts already on the page:
   already exist**. Existing files are never overwritten.
 - Write `suggested-schema.json`, a WebSite/Organization JSON-LD skeleton built
   from your existing site name and `--base` URL, for you to review and add
-  yourself. Fixlume never injects schema into a page automatically.
+  yourself. Mendserp never injects schema into a page automatically.
 
 What it refuses to invent (reported as `MANUAL`): meta descriptions,
 `og:image`, image alt text, schema facts. Those need your real content —
@@ -140,11 +146,11 @@ node scripts/benchmark.mjs [--iterations 2000]
 Times the local audit engine on synthetic pages. Useful when contributing;
 not needed for normal SEO work.
 
-## Python edition — `python/fixlume.py`
+## Python edition — `python/mendserp.py`
 
 ```bash
-python3 python/fixlume.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
-python3 python/fixlume.py --version
+python3 python/mendserp.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
+python3 python/mendserp.py --version
 ```
 
 Standard-library only. It runs the core audit checks and prints the same

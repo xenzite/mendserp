@@ -9,7 +9,7 @@ A shop's product/category pages get little search traffic, or rich results (pric
 
 **Ask for first:** Shop URL or build folder, 2–3 best-selling product URLs, and how prices/stock are updated (manually, feed, platform).
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -31,7 +31,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `title`, `meta-description`, `canonical`, `canonical-match`, `image-alt`, `image-dimensions`, `schema`, `schema-types`, `internal-links`, `duplicate-titles`, `duplicate-descriptions`, `indexable`.
+- **Mendserp audit checks:** `title`, `meta-description`, `canonical`, `canonical-match`, `image-alt`, `image-dimensions`, `schema`, `schema-types`, `internal-links`, `duplicate-titles`, `duplicate-descriptions`, `indexable`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Price/stock accuracy in schema vs page, faceted-navigation indexation, pagination, product feed quality (Merchant Center), review authenticity, checkout crawl waste.
 

@@ -9,7 +9,7 @@ The user asks what phrases to target, two pages compete for one phrase, or a new
 
 **Ask for first:** Business/services, service area, and any Search Console query export. Without console data, start from customer language: calls, messages, reviews, FAQs.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `title`, `h1`, `duplicate-titles`, `duplicate-descriptions`, `internal-links`, `word-count`.
+- **Mendserp audit checks:** `title`, `h1`, `duplicate-titles`, `duplicate-descriptions`, `internal-links`, `word-count`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Real query demand and positions (Search Console), seasonality, local modifiers, competitor coverage per phrase, conversion value per intent.
 

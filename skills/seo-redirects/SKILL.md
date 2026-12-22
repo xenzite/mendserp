@@ -9,7 +9,7 @@ URLs are changing (redesign, platform move, renamed products) or old links land 
 
 **Ask for first:** Old URL list (sitemap/console export), new URL structure, and which pages have traffic/links. Never plan a migration from memory.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -31,7 +31,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `broken-internal-links`, `canonical`, `canonical-match`, `sitemap`, `indexable`, `https`.
+- **Mendserp audit checks:** `broken-internal-links`, `canonical`, `canonical-match`, `sitemap`, `indexable`, `https`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Status codes per old URL, chain/loop detection, traffic/link value per URL, console change-of-address, redirect performance cost.
 

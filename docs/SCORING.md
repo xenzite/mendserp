@@ -1,6 +1,6 @@
-# How Fixlume scores your site
+# How Mendserp scores your site
 
-Fixlume's score is a **deterministic checklist result**: the same HTML always
+Mendserp's score is a **deterministic checklist result**: the same HTML always
 produces the same score, in both the Node and Python editions. It is not a
 ranking guarantee, and it never will be — no tool can promise a position on
 Google, Bing, Yandex, Baidu or in AI answers.
@@ -71,11 +71,14 @@ disagree with us in the open. If a weight looks wrong, open an issue.
 
 ## Honest limits
 
-- Fixlume reads the **served HTML**. The `js-rendering` check warns when a
+- Mendserp reads the **served HTML**. The `js-rendering` check warns when a
   page looks like an empty JavaScript shell (near-zero words + an empty
   `#root`/`#__next`-style container + script bundles), with framework-specific
-  fixes for Next.js, Nuxt, Astro, Angular and Vite SPAs — but it does not
-  execute JavaScript, so it cannot grade what a browser eventually renders.
+  fixes for Next.js, Nuxt, Astro, Angular and Vite SPAs — By default it does not
+  execute JavaScript. Add `--render` to also render the page in your system
+  Chrome/Chromium and diff served vs rendered (words, title, meta, H1,
+  canonical, social tags) — the score itself still grades the served HTML,
+  because that is what raw-HTML crawlers see.
 - Scores compare **checklist completeness**, not content quality, backlinks,
   or real rankings. A 100 means "nothing on this list is broken", not
   "you will rank first".

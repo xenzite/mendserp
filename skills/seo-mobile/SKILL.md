@@ -9,7 +9,7 @@ Most traffic is mobile (the usual case), the site zooms/scrolls sideways on phon
 
 **Ask for first:** Live URL and, if possible, the user's own phone model. Test at ~360px width, the common Android size.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `viewport`, `page-weight`, `render-blocking`, `image-dimensions`, `title`, `meta-description`.
+- **Mendserp audit checks:** `viewport`, `page-weight`, `render-blocking`, `image-dimensions`, `title`, `meta-description`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Tap-target size/spacing, font sizes, horizontal overflow, interstitials, mobile/desktop content parity, real-device rendering, touch form usability.
 

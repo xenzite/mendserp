@@ -19,7 +19,7 @@ test('bad site scores low with top fixes',async()=>{
   assert.match(renderReport(r,'bad'),/Top fixes/);
 });
 test('fix dry-run writes nothing, --write improves score and is idempotent',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-'));
   await cp(join(root,'test/fixtures/bad-site'),dir,{recursive:true});
   const before=await readFile(join(dir,'index.html'),'utf8');
   const dry=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com']);
@@ -79,7 +79,7 @@ test('multi-page audit: per-page + site score, duplicates, broken links',async()
 });
 
 test('multi-page audit caps at 100 pages',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-cap-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-cap-'));
   const {writeFile}=await import('node:fs/promises');
   for(let i=0;i<105;i++)await writeFile(join(dir,`p${i}.html`),`<html lang="en"><head><title>Page number ${i} title</title></head><body><h1>Page ${i}</h1></body></html>`);
   const r=await auditSite(dir);
@@ -97,16 +97,16 @@ test('HTML report is self-contained and escaped',async()=>{
 });
 
 test('audit CLI: folder is multi-page, --html writes report',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-html-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-html-'));
   const htmlPath=join(dir,'report.html');
   const {stdout}=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/multi-site'),'--base','https://example.com','--html',htmlPath,'--json']);
   const parsed=JSON.parse(stdout);
   assert.equal(parsed.site,true); assert.equal(parsed.pageCount,2);
-  assert.match(await readFile(htmlPath,'utf8'),/Fixlume SEO report/);
+  assert.match(await readFile(htmlPath,'utf8'),/Mendserp SEO report/);
 });
 
 test('fix writes suggested-schema.json only, never injects schema or alt',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-schema-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-schema-'));
   await cp(join(root,'test/fixtures/bad-site'),dir,{recursive:true});
   await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);
   const schema=JSON.parse(await readFile(join(dir,'suggested-schema.json'),'utf8'));
@@ -340,7 +340,7 @@ test('v0.8 JS-rendering shell detection per framework, SSR passes',()=>{
 });
 
 test('v0.8 hreflang reciprocal + x-default + self-reference',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-hreflang-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-hreflang-'));
   const {writeFile,mkdir}=await import('node:fs/promises');
   await mkdir(join(dir,'bn'));
   const page=(title,alts)=>`<html lang="en"><head><title>${title} page title here</title>${alts}</head><body><h1>${title}</h1></body></html>`;
@@ -368,7 +368,7 @@ test('v0.8 hreflang reciprocal + x-default + self-reference',async()=>{
 });
 
 test('v0.8 fix applies to every page with per-file diff, idempotent',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'fixlume-fixall-'));
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-fixall-'));
   const {writeFile,mkdir}=await import('node:fs/promises');
   await mkdir(join(dir,'blog'));
   await writeFile(join(dir,'index.html'),'<html><head><title>Home Page Title</title></head><body><h1>Home</h1></body></html>');
@@ -387,4 +387,51 @@ test('v0.8 fix applies to every page with per-file diff, idempotent',async()=>{
   assert.match(await readFile(join(dir,'blog','index.html'),'utf8'),/<html lang="en">/);
   const again=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);
   assert.match(again.stdout,/Applied to 0 of 3 page\(s\)/);
+});
+
+import { findChrome, diffRendered, renderWithChrome } from '../scripts/lib/render.mjs';
+import { writeFile as wf, chmod } from 'node:fs/promises';
+
+test('v0.8.1 --render diff: JS-only content and metadata are flagged',()=>{
+  const served=`<html><head><title>Shell</title></head><body><div id="root"></div><script src="/assets/app-abc123.js"></script></body></html>`;
+  const rendered=`<html lang="en"><head><title>Rendered Title Here</title><meta name="description" content="Only after JS"></head><body><div id="root"><h1>Hello rendered world</h1><p>${'real content words here '.repeat(30)}</p><a href="/menu">Menu</a></div></body></html>`;
+  const d=diffRendered(served,rendered);
+  assert.equal(d.available,true);
+  assert.equal(d.contentJsOnly,true);
+  assert.ok(d.onlyRendered.includes('meta-description'));
+  assert.ok(d.onlyRendered.includes('h1'));
+  assert.ok(d.words.rendered>d.words.served);
+  assert.match(d.verdict,/JavaScript-dependent/);
+  const ssr=diffRendered(rendered,rendered);
+  assert.equal(ssr.contentJsOnly,false);
+  assert.match(ssr.verdict,/already carries/);
+});
+
+test('v0.8.1 findChrome: explicit/env win, missing explicit is null',()=>{
+  assert.equal(findChrome({explicit:'/bin/true'}),'/bin/true');
+  assert.equal(findChrome({explicit:'/nope/chrome'}),null);
+  assert.equal(findChrome({env:{MENDSERP_CHROME:'/bin/true',PATH:''}}),'/bin/true');
+  assert.equal(findChrome({env:{PATH:''},exists:()=>false}),null);
+});
+
+test('v0.8.1 --render CLI with a fake Chrome, and missing-Chrome instructions',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-render-'));
+  const fake=join(dir,'fake-chrome');
+  await wf(fake,`#!/bin/sh\necho '<html lang="en"><head><title>Rendered Fake Title</title></head><body><h1>Hi</h1><p>${'word '.repeat(80)}</p></body></html>'\n`);
+  await chmod(fake,0o755);
+  const {stdout}=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/bad-site'),'--render','--chrome',fake]);
+  assert.match(stdout,/Rendered diff \(--render, headless Chrome\)/);
+  assert.match(stdout,/Rendered Fake Title/);
+  const missing=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/bad-site'),'--render','--chrome','/nope/chrome']);
+  assert.match(missing.stdout,/No Chrome\/Chromium was found/);
+  assert.match(missing.stdout,/never downloads a browser/);
+  // Core audit without --render is unchanged raw HTML.
+  const plain=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--json']);
+  assert.equal(JSON.parse(plain.stdout).renderDiff,undefined);
+});
+
+test('v0.8.1 renderWithChrome refuses non-http schemes',async()=>{
+  const r=await renderWithChrome('javascript:alert(1)',{chromePath:'/bin/true'});
+  assert.equal(r.available,false);
+  assert.match(r.error,/Refusing/);
 });

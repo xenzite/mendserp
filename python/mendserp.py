@@ -1,0 +1,633 @@
+#!/usr/bin/env python3
+"""Mendserp — Python edition.
+
+Stdlib-only Python 3.10+ port of Mendserp's core SEO audit: the same check
+ids and weights as the Node edition for the core checks, so scores are
+comparable. No dependencies, no API keys.
+
+Usage:
+    python3 python/mendserp.py <url|file|dir> [--json] [--base https://example.com]
+
+A score is a checklist result, not a ranking guarantee.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+__version__ = "0.8.1"
+
+# Plain-English help for every fix: why it matters, impact, and who does the work.
+FIX_HELP = {
+    "title": ("The title is the headline search engines and AI assistants show for your page; without one, they guess.", "high", "manual"),
+    "meta-description": ("The meta description is your free ad copy in search results; a good one earns the click.", "high", "manual"),
+    "canonical": ("A canonical tells search engines which URL is the real one, so duplicate versions do not split your ranking.", "high", "auto"),
+    "viewport": ("Without a viewport tag your page renders tiny on phones, and most visitors are on phones.", "high", "auto"),
+    "lang": ("The lang attribute helps search engines, screen readers and translators know your page language.", "low", "auto"),
+    "open-graph": ("Open Graph tags control how your link looks when shared; missing tags mean ugly, click-killing previews.", "medium", "auto"),
+    "twitter-card": ("A Twitter card makes shared links show a rich preview instead of a bare URL.", "low", "auto"),
+    "h1": ("One clear h1 tells visitors and search engines exactly what the page is about.", "high", "manual"),
+    "image-alt": ("Alt text lets search engines and blind visitors understand your images; it also helps image search.", "medium", "manual"),
+    "schema": ("Schema.org data helps search engines and AI assistants understand and cite your content correctly.", "high", "manual"),
+    "robots-txt": ("robots.txt tells crawlers what they may index and where your sitemap lives.", "medium", "auto"),
+    "sitemap": ("A sitemap helps search engines discover every page, especially new or deep ones.", "high", "auto"),
+    "llms-txt": ("llms.txt is a proposed convention some AI tools read; Google has said it does not use it, so it carries low weight here — cheap to add, never a substitute for crawlable content.", "low", "auto"),
+    "favicon": ("A favicon makes your site recognisable in tabs, bookmarks and search results.", "low", "manual"),
+    "indexable": ("A noindex tag hides this page from search entirely — usually by accident.", "high", "manual"),
+    "js-rendering": ("Mendserp reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.", "high", "manual"),
+    "https": ("HTTPS is a ranking signal and a trust signal; browsers warn visitors away from plain HTTP.", "high", "manual"),
+}
+
+
+class _PageParser(HTMLParser):
+    """Collect the SEO-relevant pieces of one HTML page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.lang: str | None = None
+        self.title_parts: list[str] = []
+        self._in_title = False
+        self.h1_count = 0
+        self.metas: list[dict[str, str]] = []
+        self.links: list[dict[str, str]] = []
+        self.images_total = 0
+        self.images_no_alt = 0
+        self.schema_blocks: list[str] = []
+        self.script_srcs: list[str] = []
+        self.text_parts: list[str] = []
+        self._schema_parts: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "html" and self.lang is None:
+            self.lang = a.get("lang") or None
+        elif tag == "title":
+            self._in_title = True
+        elif tag == "h1":
+            self.h1_count += 1
+        elif tag == "meta":
+            self.metas.append(a)
+        elif tag == "link":
+            self.links.append(a)
+        elif tag == "img":
+            self.images_total += 1
+            if not a.get("alt", "").strip():
+                self.images_no_alt += 1
+        elif tag == "script" and a.get("src"):
+            self.script_srcs.append(a["src"])
+        elif tag == "script" and a.get("type", "").lower() == "application/ld+json":
+            self._schema_parts = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self._in_title = False
+        elif tag == "script" and self._schema_parts is not None:
+            self.schema_blocks.append("".join(self._schema_parts))
+            self._schema_parts = None
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title_parts.append(data)
+        if self._schema_parts is not None:
+            self._schema_parts.append(data)
+        elif not self._in_title:
+            self.text_parts.append(data)
+
+
+def parse_html(html: str) -> dict:
+    """Parse one HTML document into the fields the checks need."""
+    parser = _PageParser()
+    parser.feed(html)
+    parser.close()
+
+    def meta_by(key: str, value: str) -> str | None:
+        for meta in parser.metas:
+            if meta.get(key, "").lower() == value:
+                return meta.get("content") or None
+        return None
+
+    canonical = None
+    favicon = False
+    for link in parser.links:
+        rel = link.get("rel", "").lower()
+        if "canonical" in rel and canonical is None:
+            canonical = link.get("href") or None
+        if "icon" in rel:
+            favicon = True
+
+    schema_valid = False
+    schema_types: list[str] = []
+
+    def collect_types(node: object) -> None:
+        if isinstance(node, dict):
+            node_type = node.get("@type")
+            if node_type:
+                schema_types.extend(node_type if isinstance(node_type, list) else [node_type])
+            for value in node.values():
+                collect_types(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect_types(value)
+
+    for block in parser.schema_blocks:
+        try:
+            collect_types(json.loads(block))
+            schema_valid = True
+        except (ValueError, TypeError):
+            continue
+
+    title = " ".join("".join(parser.title_parts).split()) or None
+    return {
+        "title": title,
+        "description": meta_by("name", "description"),
+        "viewport": meta_by("name", "viewport"),
+        "robots_meta": meta_by("name", "robots"),
+        "og_title": meta_by("property", "og:title"),
+        "og_description": meta_by("property", "og:description"),
+        "og_image": meta_by("property", "og:image"),
+        "twitter_card": meta_by("name", "twitter:card"),
+        "canonical": canonical,
+        "favicon": favicon,
+        "lang": parser.lang,
+        "h1_count": parser.h1_count,
+        "images": parser.images_total,
+        "images_no_alt": parser.images_no_alt,
+        "schema_count": len(parser.schema_blocks),
+        "schema_valid": schema_valid,
+        "schema_types": sorted(set(schema_types)),
+        "script_srcs": parser.script_srcs,
+        "word_count": len(" ".join(parser.text_parts).split()),
+        "framework": ("Next.js" if re.search(r"_next/static|__NEXT_DATA__", html, re.I)
+                      else "Nuxt" if re.search(r"_nuxt/|__NUXT__", html, re.I)
+                      else "Astro" if re.search(r"astro-island|_astro/", html, re.I)
+                      else "Angular" if re.search(r"ng-version|<app-root", html, re.I)
+                      else "Vite SPA" if re.search(r"/assets/[^\"']+-[\w-]{6,}\.(?:js|mjs)", html, re.I)
+                      else None),
+        "empty_root": (m.group(1) if (m := re.search(
+            r'<(?:div|main)\b[^>]*\bid\s*=\s*["\'](root|app|__next|__nuxt)["\'][^>]*>\s*</(?:div|main)>',
+            html, re.I)) else ("app-root" if re.search(r"<app-root\b[^>]*>\s*</app-root>", html, re.I) else None)),
+    }
+
+
+# ---- Problem -> Solution ---------------------------------------------------
+# Every failed check carries: problem (with your own values), solution (exact
+# copy-paste snippet built from your title/description/URL), steps (numbered,
+# beginner plain English), verify, and for auto-fixable checks the exact
+# Mendserp fix command. [Brackets] = replace with your own real content.
+_HEAD_STEPS = [
+    "Open the page file (usually `index.html` or your template/layout file).",
+    "Find the closing `</head>` tag and paste the code just above it.",
+    "Replace anything in [brackets] with your own real text or URL, then save and deploy.",
+]
+_BODY_STEPS = [
+    "Open the page file (usually `index.html` or your template/layout file).",
+    "Paste or edit the code inside `<body>...</body>` where the content belongs.",
+    "Replace anything in [brackets] with your own real content, then save and deploy.",
+]
+
+
+def _file_steps(name: str) -> list[str]:
+    return [
+        f"Create a new file named `{name}` in your site root (the same folder as your home page, so it is served at `/{name}`).",
+        "Paste the content above into it exactly as shown.",
+        "Replace anything in [brackets], save, and deploy.",
+    ]
+
+
+def _esc_attr(value: str) -> str:
+    return value.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+
+
+def solution_for(check: dict, p: dict, url: str | None, target: str | None) -> dict:
+    origin = "{0.scheme}://{0.netloc}".format(urlparse(url)) if url else "https://example.com"
+    page_url = url or origin + "/"
+    title = p["title"] or "[Your Page Title]"
+    desc = p["description"] or "[One or two sentences that sell the click: what this page offers and why it is worth visiting.]"
+    audit_cmd = f"python3 python/mendserp.py {target or page_url}"
+    verify = f"Re-run the audit and check that `{check['id']}` now passes:\n{audit_cmd}"
+
+    def sol(solution: str, lang: str, steps: list[str], verify_text: str = verify) -> dict:
+        return {"solution": solution, "solutionLang": lang, "steps": steps, "verify": verify_text}
+
+    cid = check["id"]
+    if cid == "title":
+        return sol(f"<title>{_esc_attr(title)}</title>", "html", _HEAD_STEPS,
+                   f"Open the page, view source (Ctrl+U) and confirm the <title> is there. Then: {verify}")
+    if cid == "meta-description":
+        return sol(f'<meta name="description" content="{_esc_attr(desc)}">', "html",
+                   ["Write 1-2 sentences (50-160 characters) that sell the click — Mendserp will not invent this for you."] + _HEAD_STEPS)
+    if cid == "canonical":
+        return sol(f'<link rel="canonical" href="{_esc_attr(page_url)}">', "html", _HEAD_STEPS)
+    if cid == "viewport":
+        return sol('<meta name="viewport" content="width=device-width, initial-scale=1">', "html", _HEAD_STEPS,
+                   f"Open the page on a phone (or shrink the browser) — it should fit the screen without zooming. Then: {verify}")
+    if cid == "lang":
+        return sol('<html lang="en">', "html", [
+            "Open the page file and find the opening <html> tag at the very top.",
+            'Add lang="en" (or your real language code, e.g. "bn" for Bangla, "es" for Spanish) as shown.',
+            "Save and deploy."])
+    if cid == "open-graph":
+        return sol("\n".join([
+            f'<meta property="og:title" content="{_esc_attr(p["og_title"] or title)}">',
+            f'<meta property="og:description" content="{_esc_attr(p["og_description"] or desc)}">',
+            f'<meta property="og:image" content="{_esc_attr(p["og_image"] or origin + "/[your-share-image-1200x630.jpg]")}">',
+            f'<meta property="og:url" content="{_esc_attr(page_url)}">',
+            '<meta property="og:type" content="website">']), "html",
+            _HEAD_STEPS + ["The og:image must be a real, publicly reachable image URL (1200x630 px works best)."],
+            f"Share the link in a chat or use a social preview checker — title, description and image should appear. Then: {verify}")
+    if cid == "twitter-card":
+        return sol('<meta name="twitter:card" content="summary_large_image">', "html", _HEAD_STEPS)
+    if cid == "h1":
+        if p["h1_count"] > 1:
+            snippet = (f"<!-- You have {p['h1_count']} h1 headings. Keep ONE as the h1 and demote the rest to h2: -->\n"
+                       f"<h1>{_esc_attr(title)}</h1>\n<h2>[Second heading]</h2>")
+            steps = ["Open the page file and find your headings near the top of <body>.",
+                     "Keep the most important heading as <h1> and change every other <h1> to <h2>.",
+                     "Save and deploy."]
+        else:
+            snippet = f"<h1>{_esc_attr(title)}</h1>"
+            steps = ["Open the page file and find where the main heading belongs, near the top of <body>.",
+                     "Paste the <h1> above and edit the words so it says exactly what this page is about.",
+                     "Save and deploy."]
+        return sol(snippet, "html", steps)
+    if cid == "image-alt":
+        return sol('<!-- Give every image alt text that describes it. Example: -->\n'
+                   '<img src="[your-image.jpg]" alt="[Describe this image in a few words]">\n'
+                   '<!-- Decorative images only: alt="" -->', "html", [
+                       f"{p['images_no_alt']} image(s) on this page have no alt text. Open the page file and find each <img> tag.",
+                       "Add alt=\"...\" describing that exact image (Mendserp will not invent alt text for you).",
+                       "Save and deploy."])
+    if cid == "schema":
+        schema = {"@context": "https://schema.org", "@graph": [
+            {"@type": "WebSite", "name": title, "url": origin + "/"},
+            {"@type": "Organization", "name": title, "url": origin + "/"}]}
+        snippet = '<script type="application/ld+json">\n' + json.dumps(schema, indent=2) + "\n</script>"
+        return sol(snippet, "html",
+                   ["This skeleton uses only your existing site name and URL. For richer results, change @type to what the page really is (Article, Product, LocalBusiness, FAQPage...) and add only facts that are true."] + _HEAD_STEPS,
+                   f"Paste your page URL into Google's Rich Results Test (search.google.com/test/rich-results) — it should detect the structured data with no errors. Then: {verify}")
+    if cid == "robots-txt":
+        return sol(f"User-agent: *\nAllow: /\n\nSitemap: {origin}/sitemap.xml", "text", _file_steps("robots.txt"),
+                   f"Open {origin}/robots.txt in your browser — you should see the text above. Then: {verify}")
+    if cid == "sitemap":
+        return sol('<?xml version="1.0" encoding="UTF-8"?>\n'
+                   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                   f"  <url><loc>{origin}/</loc></url>\n"
+                   f"  <url><loc>{origin}/[another-page]</loc></url>\n</urlset>", "xml",
+                   _file_steps("sitemap.xml") + [
+                       "List every important page URL, one <url> block each.",
+                       f"Add the line `Sitemap: {origin}/sitemap.xml` to robots.txt, and submit the sitemap in Google Search Console and Bing Webmaster Tools."],
+                   f"Open {origin}/sitemap.xml in your browser — it should list your URLs with no XML error. Then: {verify}")
+    if cid == "llms-txt":
+        return sol(f"# {title}\n\n> {desc}\n\n## Pages\n- [Home]({origin}/)\n- [About]({origin}/[about])",
+                   "markdown", _file_steps("llms.txt"),
+                   f"Open {origin}/llms.txt in your browser — you should see the text above. Then: {verify}")
+    if cid == "favicon":
+        return sol("\n".join([
+            '<link rel="icon" href="/favicon.ico" sizes="32x32">',
+            '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+            '<link rel="apple-touch-icon" href="/apple-touch-icon.png">']), "html",
+            ["Put your icon files (favicon.ico, favicon.svg, apple-touch-icon.png 180x180) in your site root."] + _HEAD_STEPS,
+            f"Reload the page — your icon should show in the browser tab. Then: {verify}")
+    if cid == "indexable":
+        return sol('<!-- Remove this line (or the word noindex) so search engines may index the page: -->\n'
+                   '<meta name="robots" content="noindex">\n'
+                   '<!-- Keep it only on pages that must stay hidden (admin, thank-you pages). -->', "html", [
+                       'Open the page file and find <meta name="robots" ...> in <head>.',
+                       "Delete the whole line, or remove just the word noindex from its content.",
+                       "Save and deploy."],
+                   f"View source and confirm noindex is gone. Then request indexing in Google Search Console (URL Inspection > Request Indexing). Also: {verify}")
+    if cid == "https":
+        return sol("# Your page is served over plain HTTP. Turn on HTTPS at your host, then force it.\n"
+                   "# Most hosts (Vercel, Netlify, Cloudflare, cPanel) do this in one click:\n"
+                   "#   1. Enable the free SSL/TLS certificate for your domain.\n"
+                   '#   2. Turn on "Force HTTPS" / redirect http -> https.\n'
+                   f"# Your URL should become: {page_url.replace('http:', 'https:', 1)}", "bash", [
+                       "Open your hosting control panel and enable the free SSL certificate (Let's Encrypt) for your domain.",
+                       'Turn on the "Force HTTPS" redirect so every http:// visit goes to https://.',
+                       "Update any hard-coded http:// links in your pages to https://."],
+                   f"Open {page_url.replace('http:', 'https:', 1)} — the browser should show a padlock with no warning. Then: {verify}")
+    if cid == "js-rendering":
+        fw = p.get("framework") or "your framework"
+        fw_steps = {
+            "Next.js": ['Avoid "use client" on the whole page; fetch data in a Server Component or generateStaticParams.',
+                        "Export metadata (export const metadata / generateMetadata) so title/description/Open Graph are in the served HTML."],
+            "Nuxt": ["Keep ssr: true in nuxt.config for public pages.",
+                     "Use useSeoMeta()/useHead() so meta renders on the server."],
+            "Astro": ["Remove client:only from components hiding the main content.",
+                      "Put title/description/Open Graph in the layout <head>."],
+            "Angular": ["Enable Angular SSR/prerendering (@angular/ssr) for public routes.",
+                        "Set title/meta with the Title and Meta services during server rendering."],
+            "Vite SPA": ["Add prerendering/SSG (for example vite-ssg) for public pages, or move them to SSR.",
+                         "At minimum put title, description and Open Graph tags directly in index.html."],
+        }.get(fw, ["Render the main content on the server (SSR) or at build time (SSG/prerender).",
+                   "Put title, description and Open Graph tags in the served HTML, not only in JavaScript."])
+        return sol(f"<!-- Evidence: {check['detail']}\n     Detected: {fw}. View-source (Ctrl+U) should show your real heading and text,\n     not just an empty shell like <div id=\"root\"></div>. -->",
+                   "html", fw_steps + ["Deploy, then press Ctrl+U: your h1 and main text must be visible in the raw HTML."],
+                   f"View-source must show the real content without running JavaScript. Then: {verify}")
+    return sol(check["fix"], "text", ["Open the page file.", "Apply the fix above.", "Save and deploy."])
+
+
+def attach_solutions(checks: list[dict], p: dict, url: str | None, target: str | None) -> list[dict]:
+    """Attach problem/solution/steps/verify (+ fix command) to failed checks."""
+    for check in checks:
+        if check["status"] != "fail":
+            continue
+        why, _impact, effort = FIX_HELP.get(
+            check["id"],
+            ("Fixing this helps search engines and AI assistants understand your page.", "medium", "manual"))
+        check["problem"] = f"{check['id']}: {check['detail']}"
+        check["why"] = why
+        check.update(solution_for(check, p, url, target))
+        if effort == "auto":
+            origin = "{0.scheme}://{0.netloc}".format(urlparse(url)) if url else "https://example.com"
+            folder = target if target and not re.match(r"https?://", target) else "./your-site-folder"
+            check["command"] = (
+                f"node scripts/fix.mjs {folder} --base {origin}          # dry-run: shows the plan, writes nothing\n"
+                f"node scripts/fix.mjs {folder} --base {origin} --write  # apply after you approve the plan")
+    return checks
+
+
+
+CRITICAL_CHECKS = ("indexable", "robots-crawlers")
+CRITICAL_SCORE_CAP = 49  # a critical failure can hide a page from search entirely
+
+
+def _check(check_id: str, weight: int, passed: bool, detail: str, fix: str) -> dict:
+    return {
+        "id": check_id,
+        "weight": weight,
+        "severity": "critical" if check_id in CRITICAL_CHECKS else "high" if weight >= 6 else "medium" if weight >= 3 else "low",
+        "status": "pass" if passed else "fail",
+        "detail": detail,
+        "fix": fix,
+    }
+
+
+def audit_html(
+    html: str,
+    *,
+    robots_txt: str | None = None,
+    sitemap: str | None = None,
+    llms_txt: str | None = None,
+    url: str | None = None,
+    target: str | None = None,
+) -> dict:
+    """Run the core checks on one page. Same ids/weights as the Node edition."""
+    p = parse_html(html)
+    checks: list[dict] = []
+    checks.append(_check("title", 8, bool(p["title"]),
+                         f'"{p["title"]}"' if p["title"] else "missing",
+                         "Write a unique, descriptive title."))
+    checks.append(_check("meta-description", 8, bool(p["description"]),
+                         "present" if p["description"] else "missing",
+                         "Write a meta description that sells the click."))
+    checks.append(_check("canonical", 7, bool(p["canonical"]),
+                         p["canonical"] or "missing",
+                         "Add a canonical link to the preferred URL."))
+    checks.append(_check("viewport", 5, bool(p["viewport"]),
+                         p["viewport"] or "missing",
+                         "Add a responsive viewport meta tag."))
+    checks.append(_check("lang", 2, bool(p["lang"]),
+                         p["lang"] or "missing",
+                         'Set <html lang="...">.'))
+    og_parts = [name for name, value in
+                (("title", p["og_title"]), ("description", p["og_description"]), ("image", p["og_image"]))
+                if value]
+    checks.append(_check("open-graph", 5, len(og_parts) == 3,
+                         ", ".join(og_parts) or "missing",
+                         "Add og:title, og:description and og:image."))
+    checks.append(_check("twitter-card", 1, bool(p["twitter_card"]),
+                         p["twitter_card"] or "missing",
+                         "Add twitter:card meta."))
+    checks.append(_check("h1", 6, p["h1_count"] == 1,
+                         f'{p["h1_count"]} h1',
+                         "Use exactly one descriptive h1."))
+    checks.append(_check("image-alt", 5, p["images_no_alt"] == 0,
+                         f'{p["images_no_alt"]}/{p["images"]} images missing alt',
+                         "Add meaningful alt text to every image."))
+    if p["schema_valid"]:
+        schema_detail = ", ".join(p["schema_types"]) or "valid JSON-LD"
+    elif p["schema_count"]:
+        schema_detail = "invalid JSON-LD"
+    else:
+        schema_detail = "missing"
+    checks.append(_check("schema", 6, p["schema_valid"], schema_detail,
+                         "Add valid Schema.org JSON-LD."))
+    checks.append(_check("robots-txt", 4, robots_txt is not None,
+                         "present" if robots_txt is not None else "missing",
+                         "Add robots.txt (allow crawling, point to sitemap)."))
+    checks.append(_check("sitemap", 6, sitemap is not None,
+                         "present" if sitemap is not None else "missing",
+                         "Add sitemap.xml and reference it in robots.txt."))
+    checks.append(_check("llms-txt", 1, llms_txt is not None,
+                         "present" if llms_txt is not None else "missing",
+                         "Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add)."))
+    checks.append(_check("favicon", 1, p["favicon"],
+                         "present" if p["favicon"] else "missing",
+                         "Add a favicon."))
+    noindex = bool(re.search(r"noindex", p["robots_meta"] or "", re.IGNORECASE))
+    checks.append(_check("indexable", 10, not noindex,
+                         p["robots_meta"] or "indexable",
+                         "Remove noindex if this page should rank."))
+    if url:
+        checks.append(_check("https", 6, url.startswith("https://"), url,
+                             "Serve the site over HTTPS."))
+
+    shell = p["word_count"] < 50 and bool(p["script_srcs"]) and bool(p["empty_root"] or p["framework"])
+    js_detail = (f"served HTML has only {p['word_count']} words, an empty "
+                 f"{'#'+p['empty_root'] if p['empty_root'] else 'app'} shell and {len(p['script_srcs'])} script(s)"
+                 f"{' (e.g. '+p['script_srcs'][0]+')' if p['script_srcs'] else ''} — content appears to render only with JavaScript"
+                 if shell else f"served HTML contains {p['word_count']} words of real content")
+    checks.append(_check("js-rendering", 6, not shell, js_detail,
+                         "Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell."))
+    for c in checks:
+        c["evidence"] = f"{url or target or 'page'} — observed: {c['detail']}"
+    attach_solutions(checks, p, url, target)
+    total = sum(c["weight"] for c in checks)
+    got = sum(c["weight"] for c in checks if c["status"] == "pass")
+    top_fixes = []
+    for check in sorted((c for c in checks if c["status"] == "fail"),
+                        key=lambda c: -c["weight"])[:10]:
+        why, impact, effort = FIX_HELP.get(
+            check["id"],
+            ("Fixing this helps search engines and AI assistants understand your page.", "medium", "manual"),
+        )
+        top_fixes.append({**check, "why": why, "impact": impact, "effort": effort})
+    return {
+        "score": min(round(got / total * 100) if total else 0,
+                     CRITICAL_SCORE_CAP if any(c["status"] == "fail" and c["severity"] == "critical" for c in checks) else 100),
+        "critical": [c for c in checks if c["status"] == "fail" and c["severity"] == "critical"],
+        "parsed": p,
+        "checks": checks,
+        "topFixes": top_fixes,
+    }
+
+
+def _fetch_text(url: str) -> str | None:
+    request = urllib.request.Request(url, headers={"User-Agent": f"Mendserp/{__version__} (+https://github.com/xenzite/mendserp)"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            if response.status != 200:
+                return None
+            charset = response.headers.get_content_charset() or "utf-8"
+            return response.read().decode(charset, errors="replace")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def load_target(target: str) -> dict:
+    """Load a URL, HTML file or site folder, plus robots/sitemap/llms if present."""
+    if re.match(r"https?://", target):
+        html = _fetch_text(target)
+        if html is None:
+            raise SystemExit(f"Could not fetch {target}")
+        origin = "{0.scheme}://{0.netloc}".format(urlparse(target))
+        return {
+            "html": html,
+            "url": target,
+            "robots_txt": _fetch_text(urljoin(origin + "/", "robots.txt")),
+            "sitemap": _fetch_text(urljoin(origin + "/", "sitemap.xml")),
+            "llms_txt": _fetch_text(urljoin(origin + "/", "llms.txt")),
+        }
+    path = Path(target)
+    if not path.exists():
+        raise SystemExit(f"Not found: {target}")
+    directory = path if path.is_dir() else path.parent
+    page = path / "index.html" if path.is_dir() else path
+    if not page.is_file():
+        raise SystemExit(f"No index.html in {target}")
+
+    def grab(name: str) -> str | None:
+        candidate = directory / name
+        return candidate.read_text(encoding="utf-8", errors="replace") if candidate.is_file() else None
+
+    return {
+        "html": page.read_text(encoding="utf-8", errors="replace"),
+        "url": None,
+        "robots_txt": grab("robots.txt"),
+        "sitemap": grab("sitemap.xml"),
+        "llms_txt": grab("llms.txt"),
+    }
+
+
+def progress_bar(pct: int | None, width: int = 20) -> str:
+    """Visual percentage bar: ████████░░░░░░░░░░░░ 42%"""
+    if pct is None:
+        return "░" * width + "  —"
+    filled = max(0, min(width, round(pct / 100 * width)))
+    return "█" * filled + "░" * (width - filled) + f" {pct}%"
+
+
+def _solution_block(c: dict, indent: str = "   ") -> str:
+    if not c.get("solution"):
+        return ""
+    steps = "\n".join(f"{indent}{i}. {step}" for i, step in enumerate(c.get("steps", []), 1))
+    block = (f"\n{indent}- **Problem:** {c.get('problem', c['detail'])}"
+             + (f"\n{indent}- **Evidence:** {c['evidence']}" if c.get("evidence") else "")
+             + f"\n{indent}- **Solution** — copy-paste this:\n\n```{c.get('solutionLang', 'text')}\n{c['solution']}\n```")
+    if steps:
+        block += f"\n{indent}- **Steps:**\n{steps}"
+    if c.get("command"):
+        block += (f"\n{indent}- **Or let Mendserp apply it** (dry-run first, approve, then --write):"
+                  f"\n\n```bash\n{c['command']}\n```")
+    if c.get("verify"):
+        block += f"\n{indent}- **Verify:** {c['verify']}"
+    return block
+
+
+def render_report(result: dict, target: str) -> str:
+    rows = "\n".join(
+        f"| {'✅' if c['status'] == 'pass' else '❌'} | {c['id']} | {c['detail']} |"
+        for c in result["checks"]
+    )
+    if result["topFixes"]:
+        fixes = "\n".join(
+            f"{i}. **{c['id']}** — {c['fix']}\n"
+            f"   - **Why:** {c['why']}\n"
+            f"   - Impact: **{c['impact']}** · Effort: "
+            f"**{'auto (Mendserp can fix it)' if c['effort'] == 'auto' else 'manual (needs your content)'}**"
+            + _solution_block(c)
+            for i, c in enumerate(result["topFixes"], 1)
+        )
+        steps = "\n".join(
+            f"{i}. {'Let Mendserp fix' if c['effort'] == 'auto' else 'Fix'} **{c['id']}** — {c['fix']}"
+            for i, c in enumerate(result["topFixes"][:3], 1)
+        )
+    else:
+        fixes = "Nothing to fix. 🎉"
+        steps = "1. Nothing urgent — re-run Mendserp after your next content change to keep it that way."
+    failed = [c for c in result["checks"] if c["status"] == "fail"]
+    problem_solution = ""
+    if failed:
+        items = []
+        for c in failed:
+            block = _solution_block(c, indent="")
+            # Problem/Why are already in the heading lines below.
+            block = "\n".join(
+                line for line in block.split("\n")
+                if not line.startswith("- **Problem:**"))
+            items.append(
+                f"### ❌ {c['id']}\n\n"
+                f"- **Problem:** {c.get('problem', c['detail'])}\n"
+                f"- **Why:** {c.get('why', '')}{block}")
+        problem_solution = "## Problem → Solution (every failed check)\n\n" + "\n\n".join(items) + "\n\n"
+    return (
+        "# Mendserp SEO report\n\n"
+        f"Target: `{target}`  \n**Score: {result['score']}/100**\n\n"
+        f"## Visual summary\n\n```text\nOverall score  {progress_bar(result['score'])}\n```\n\n"
+        + (("## 🔴 Critical warnings — fix these first\n\n"
+            + "\n".join(f"- **{c['id']}**: {c['detail']}\n  - **Evidence:** {c.get('evidence', c['detail'])}" for c in result.get("critical", []))
+            + "\n\n_These can hide your pages from search entirely, whatever the score says._\n\n")
+           if result.get("critical") else "")
+        + f"| | Check | Detail |\n|---|---|---|\n{rows}\n\n"
+        f"## Top fixes\n{fixes}\n\n"
+        f"{problem_solution}"
+        f"## Your next 3 steps\n{steps}\n\n"
+        "_Generated by Mendserp (Python edition). A score is a checklist result, not a ranking guarantee._\n"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="mendserp.py",
+        description="Mendserp core SEO audit (Python edition, stdlib only).",
+    )
+    parser.add_argument("target", help="URL, HTML file, or site folder")
+    parser.add_argument("--json", action="store_true", help="structured output for agents and scripts")
+    parser.add_argument("--base", default=None, help="site base URL, e.g. https://example.com (enables the HTTPS check for local files)")
+    parser.add_argument("--out", default=None, help="write the Markdown report to this file")
+    parser.add_argument("--version", action="version", version=f"Mendserp {__version__} (Python edition)")
+    args = parser.parse_args(argv)
+
+    data = load_target(args.target)
+    url = data["url"] or (args.base.rstrip("/") + "/" if args.base else None)
+    result = audit_html(
+        data["html"],
+        robots_txt=data["robots_txt"],
+        sitemap=data["sitemap"],
+        llms_txt=data["llms_txt"],
+        url=url,
+        target=args.target,
+    )
+    if args.json:
+        print(json.dumps({"target": args.target, **result}, indent=2, ensure_ascii=False))
+        return 0
+    report = render_report(result, args.target)
+    if args.out:
+        Path(args.out).write_text(report, encoding="utf-8")
+        print(f"Score {result['score']}/100 — report written to {args.out}")
+    else:
+        print(report)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

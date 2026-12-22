@@ -9,7 +9,7 @@ Links shared to Facebook/WhatsApp/X show no image, wrong title, or a cropped mes
 
 **Ask for first:** Page URL(s) and a real share image (1200×630 recommended) the user owns. Confirm the brand name/handle to use.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -22,7 +22,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    per-engine readiness) and lead with the Authority bar, e.g.
    `Authority ███████████░░░░░░░░░ 53%`. Say in one plain sentence what it means.
 3. Audit: `open-graph` requires og:title + og:description + og:image together; `twitter-card` is checked separately. Note which piece is missing per template.
-4. Preview `node scripts/fix.mjs <dir> --base <site-url>`: it can add og:title/og:description from existing title/meta, og:type and twitter:card — but og:image stays MANUAL because Fixlume will not invent an image URL. Supply a real, absolute, publicly reachable image.
+4. Preview `node scripts/fix.mjs <dir> --base <site-url>`: it can add og:title/og:description from existing title/meta, og:type and twitter:card — but og:image stays MANUAL because Mendserp will not invent an image URL. Supply a real, absolute, publicly reachable image.
 5. Write share copy for humans, not keyword lists: og:title can differ slightly from the SEO title; keep the promise the page keeps. One og:image per page type; products/articles deserve their own.
 6. Image rules: 1200×630, under ~5 MB, no tiny text, important content centred (platforms crop differently). Absolute https URL, not relative, not behind login.
 7. Re-audit, then test the live URL in Facebook Sharing Debugger / X Card Validator and by sending it to yourself on WhatsApp. Platforms cache — use their re-scrape button after changes.
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `open-graph`, `twitter-card`, `title`, `meta-description`, `canonical`.
+- **Mendserp audit checks:** `open-graph`, `twitter-card`, `title`, `meta-description`, `canonical`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** og:image dimensions/weight, platform cache state, per-page vs site-wide images, structured article/product og types, handle attribution.
 

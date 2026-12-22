@@ -9,7 +9,7 @@ The user wants the site usable with screen readers/keyboard, or headings/alt/lin
 
 **Ask for first:** Page URL or folder. If the audience includes screen-reader or low-vision users, say so — it changes priorities, not just scores.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `h1`, `heading-order`, `image-alt`, `lang`, `title`, `viewport`.
+- **Mendserp audit checks:** `h1`, `heading-order`, `image-alt`, `lang`, `title`, `viewport`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Contrast ratios, focus visibility/order, ARIA correctness, form labels, captions/transcripts for media, touch target size, reduced-motion respect.
 

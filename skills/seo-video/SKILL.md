@@ -9,7 +9,7 @@ Videos are embedded or uploaded but never appear in search/video results, or a w
 
 **Ask for first:** Video page URL, where the video is hosted (YouTube/Vimeo/self), and who owns the channel/files.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `title`, `meta-description`, `h1`, `schema`, `schema-types`, `page-weight`, `render-blocking`, `open-graph`.
+- **Mendserp audit checks:** `title`, `meta-description`, `h1`, `schema`, `schema-types`, `page-weight`, `render-blocking`, `open-graph`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** VideoObject validity, thumbnail quality/CTR, watch time and retention, captions accuracy, chapter markers, platform search terms, embed performance cost.
 

@@ -46,9 +46,9 @@ for(const file of files){
     html=html.replace(/<html\b/i,'<html lang="en"');
     added.push('<html lang="en"> (lang added)');
   }
-  if(!p.description)noteManual('write a meta description (Fixlume will not invent one)',rel);
+  if(!p.description)noteManual('write a meta description (Mendserp will not invent one)',rel);
   if(!p.ogImage)noteManual('add og:image (needs a real image URL)',rel);
-  if(p.imagesNoAlt>0)noteManual('add meaningful alt text to images without alt (Fixlume will not invent alt text)',rel);
+  if(p.imagesNoAlt>0)noteManual('add meaningful alt text to images without alt (Mendserp will not invent alt text)',rel);
   if(html!==before)changed.push({file,rel,html,added});
 }
 const exists=async n=>{try{await stat(join(dir,n));return true;}catch{return false;}};
@@ -76,7 +76,7 @@ for(const c of changed){
   for(const line of c.added)planLines.push(`  + ${line}`);
 }
 for(const n of Object.keys(newFiles))planLines.push(n==='suggested-schema.json'
-  ?'Create suggested-schema.json (WebSite/Organization skeleton from your existing site name — review it, then add it to your page yourself; Fixlume never injects schema automatically)'
+  ?'Create suggested-schema.json (WebSite/Organization skeleton from your existing site name — review it, then add it to your page yourself; Mendserp never injects schema automatically)'
   :`Create ${n}`);
 const manualLines=[...manual.entries()].map(([msg,pages])=>
   `MANUAL: ${msg} — ${pages.length} page(s): ${pages.slice(0,5).join(', ')}${pages.length>5?', …':''}`);

@@ -31,4 +31,4 @@ description: Ranking plan for every search engine (Google, Bing, Yahoo, DuckDuck
 Never guarantee a #1 ranking, traffic, or AI citations on any engine.
 Never recommend keyword stuffing, cloaking, bought links, fake reviews or
 fake schema. Say plainly that rankings depend on content, authority and
-competition — Fixlume removes blockers and proves the checklist is done.
+competition — Mendserp removes blockers and proves the checklist is done.

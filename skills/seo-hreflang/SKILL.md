@@ -9,7 +9,7 @@ The site has language versions (e.g. Bangla + English) and the wrong version sho
 
 **Ask for first:** The full list of language/region versions and one example URL per version. Confirm which version is the fallback for unmatched visitors.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `hreflang`, `lang`, `canonical`, `canonical-match`, `title`, `meta-description`.
+- **Mendserp audit checks:** `hreflang`, `lang`, `canonical`, `canonical-match`, `title`, `meta-description`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Reciprocity across all versions, sitemap-based hreflang for large sites, geo-redirect behaviour (never force-redirect crawlers), translated URL slugs, currency/region content differences.
 

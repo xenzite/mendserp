@@ -9,7 +9,7 @@ A page is missing from search, a migration just shipped, or the user asks for a 
 
 **Ask for first:** Site URL or built folder, plus the production base URL. Ask which pages *must* be indexed if the user has a priority list.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Fixlume repo root (in Claude Code, prefix paths
+Commands below run from the Mendserp repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -31,7 +31,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Fixlume audit checks:** `robots-txt`, `robots-crawlers`, `indexable`, `canonical`, `canonical-match`, `sitemap`, `https`, `broken-internal-links`, `hreflang`, `page-weight`, `render-blocking`.
+- **Mendserp audit checks:** `robots-txt`, `robots-crawlers`, `indexable`, `canonical`, `canonical-match`, `sitemap`, `https`, `broken-internal-links`, `hreflang`, `page-weight`, `render-blocking`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** HTTP status codes and redirect chains (curl -I), server logs, Search Console Coverage/Page indexing report, JavaScript rendering differences, crawl budget on very large sites.
 
