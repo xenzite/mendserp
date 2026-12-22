@@ -128,10 +128,10 @@ test('top fixes explain why, impact, effort + next 3 steps',async()=>{
     assert.ok(['auto','manual'].includes(f.effort),f.id);
   }
   const md=renderReport(r,'multi');
-  assert.match(md,/Why it matters:/); assert.match(md,/Impact: \*\*high\*\*/);
+  assert.match(md,/Why:/); assert.match(md,/Impact: \*\*high\*\*/);
   assert.match(md,/Effort: \*\*(auto|manual)/); assert.match(md,/## Your next 3 steps/);
   const html=renderHtmlReport(r,'multi');
-  assert.match(html,/Why it matters:/); assert.match(html,/Your next 3 steps/);
+  assert.match(html,/Why:/); assert.match(html,/Your next 3 steps/);
   const good=auditHtml('<html lang="en"><head><title>A perfectly fine page title</title></head><body><h1>Hi</h1></body></html>',{});
   assert.match(renderReport(good,'x'),/Your next 3 steps/);
 });
@@ -237,4 +237,57 @@ test('sitemap crawl: parallel page fetch, site score, cached aux files',async()=
   assert.equal(counts['https://example.com/robots.txt'],1);
   assert.equal(counts['https://example.com/sitemap.xml'],1);
   assert.match(renderReport(r,'https://example.com/'),/Site score/);
+});
+
+import { progressBar } from '../scripts/lib/seo.mjs';
+
+test('v0.5: every failed check has Problem -> Solution code, steps, verify',async()=>{
+  const r=await auditSite(join(root,'test/fixtures/multi-site'),{base:'https://example.com'});
+  const failed=[...r.pages.flatMap(p=>p.checks),...r.siteChecks].filter(c=>c.status==='fail');
+  assert.ok(failed.length>10);
+  for(const c of failed){
+    assert.ok(c.problem&&c.problem.includes(c.id),c.id);
+    assert.ok(c.why,c.id);
+    assert.ok(c.solution&&c.solution.length>10,c.id);
+    assert.ok(Array.isArray(c.steps)&&c.steps.length>=3,c.id);
+    assert.ok(c.verify&&/audit/.test(c.verify),c.id);
+    if(c.effort==='auto'||['canonical','open-graph','robots-txt','sitemap','llms-txt','viewport','lang','twitter-card'].includes(c.id))
+      assert.match(c.command||'',/scripts\/fix\.mjs .*--write/,c.id);
+  }
+  // Snippets use the user's own values.
+  const single=auditHtml('<html><head><title>Demo Bakery</title></head><body><h1>Fresh bread</h1></body></html>',
+    {url:'https://example.com/',target:'mysite',base:'https://example.com'});
+  const byId=id=>single.checks.find(c=>c.id===id);
+  assert.match(byId('canonical').solution,/href="https:\/\/example\.com\/"/);
+  assert.match(byId('open-graph').solution,/og:title" content="Demo Bakery"/);
+  assert.match(byId('robots-txt').solution,/Sitemap: https:\/\/example\.com\/sitemap\.xml/);
+  assert.match(byId('llms-txt').solution,/# Demo Bakery/);
+  assert.match(byId('canonical').command,/fix\.mjs mysite --base https:\/\/example\.com/);
+  const md=renderReport(r,'multi');
+  assert.match(md,/## Problem → Solution \(every failed check\)/);
+  assert.match(md,/\*\*Problem:\*\*/); assert.match(md,/\*\*Why:\*\*/);
+  assert.match(md,/\*\*Solution\*\* — copy-paste this:/); assert.match(md,/\*\*Steps:\*\*/);
+  assert.match(md,/\*\*Verify:\*\*/); assert.match(md,/```html/);
+  const html=renderHtmlReport(r,'multi');
+  assert.match(html,/Problem → Solution \(every failed check\)/);
+  assert.match(html,/<pre><code>/); assert.match(html,/<strong>Verify:<\/strong>/);
+});
+
+test('v0.5: visual percentage bars in Markdown and HTML',async()=>{
+  assert.equal(progressBar(0),'░'.repeat(20)+' 0%');
+  assert.equal(progressBar(100),'█'.repeat(20)+' 100%');
+  assert.equal(progressBar(50),'█'.repeat(10)+'░'.repeat(10)+' 50%');
+  assert.match(progressBar(null),/—/);
+  const r=await auditSite(join(root,'test/fixtures/multi-site'),{base:'https://example.com'});
+  const md=renderReport(r,'multi');
+  assert.match(md,/## Visual summary/);
+  assert.match(md,/Overall score\s+[█░]{20} \d+%/);
+  assert.match(md,/Technical\s+[█░]{20} \d+%/);
+  assert.match(md,/AI-search\s+[█░]{20} \d+%/);
+  assert.match(md,/Google\s+[█░]{20} \d+%/);
+  assert.match(md,/AI answers\s+[█░]{20} \d+%/);
+  assert.ok(md.indexOf('## Visual summary')<md.indexOf('## Top fixes'),'visual summary first');
+  const html=renderHtmlReport(r,'multi');
+  assert.match(html,/class="bar"/); assert.match(html,/bar-fill" style="width:\d+%/);
+  assert.match(html,/Overall score: <strong>\d+%<\/strong>/);
 });

@@ -8,6 +8,7 @@ description: Ranking plan for every search engine (Google, Bing, Yahoo, DuckDuck
    **Ranking readiness** scores (Technical / Content / Authority / AI-search)
    and the **per-engine readiness** table. Fix blockers in that order:
    robots-crawlers, indexable, canonical, sitemap, then content.
+   Present the **visual percent summary first**, before any detail: overall score, Technical/Content/Authority/AI-search and per-engine readiness as percentage bars (e.g. `Technical ███████████░░░░░░░░░ 53%`), copied from the report's Visual summary. Then explain each failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify**, using the report's copy-paste snippet and numbered steps.
 2. Follow `docs/RANKING-PLAYBOOK.md` step by step: keyword intent (one page
    per intent), title/meta, content depth + E-E-A-T, internal linking, image
    SEO, Core Web Vitals, mobile, schema.

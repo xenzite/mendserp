@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — unreleased
+- Problem → Solution reports: every failed check (not just the top 10) now carries `problem`, `why`, `solution` (exact copy-paste snippet built from your own title/description/URL — canonical tag, Open Graph tags, robots.txt/sitemap.xml/llms.txt content, H1, schema skeleton, meta length guidance with your current text), numbered beginner `steps` (where to paste: head/body/file path, what to change), and `verify` (re-run audit command, view-source, Rich Results Test, Search Console). Auto-fixable checks include the exact `scripts/fix.mjs` dry-run + `--write` command. Same fields in Markdown, HTML and `--json` (per-page instances kept in JSON).
+- Visual percentages: Markdown reports open with a Visual summary of █░ progress bars (overall score, Technical/Content/Authority/AI-search, per-engine readiness); readiness tables carry bars too. HTML report adds a score bar under the gauge and inline-CSS bars for every readiness/engine row (no external assets). Python report gets the score bar.
+- AGENTS.md and all skills instruct any AI using Ranklume to present the visual percent summary first, then Problem → Why → Solution code → Steps 1-2-3 → Verify per failed check.
+- Python edition: same `problem`/`solution`/`steps`/`verify`/`command` fields for the core checks, in report and `--json`.
+
 ## 0.4.0 — unreleased
 - Python edition: `python/ranklume.py` — stdlib-only Python ≥ 3.10 port of the core audit (title, meta description, canonical, viewport, lang, Open Graph, Twitter card, single H1, image alt, Schema.org JSON-LD, robots.txt, sitemap.xml, llms.txt, favicon, indexability, HTTPS) with the same check ids and weights as Node, score /100, top fixes with why/impact/effort, next-3-steps report, and `--json`. CLI: `python3 python/ranklume.py <url|file|dir>`. No dependencies, no API keys.
 - `python/README.md` (which edition to use) and `python/test_ranklume.py` (`python3 -m unittest discover -s python`), sharing the Node fixture sites: good site 100/100, bad site 15/100 in both editions.

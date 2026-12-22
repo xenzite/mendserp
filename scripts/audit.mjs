@@ -15,14 +15,12 @@ if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
   result=await auditSite(target,{base});
 }else{
   const data=await loadTarget(target);
-  result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null)});
+  result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null});
 }
 const htmlOut=flagVal('--html');
 if(htmlOut)await writeFile(htmlOut,renderHtmlReport(result,target));
 if(args.includes('--json')){
-  const {pages,...rest}=result;
-  console.log(JSON.stringify({target,...rest,
-    ...(pages?{pages:pages.map(({checks,...p})=>p)}:{})},null,2));
+  console.log(JSON.stringify({target,...result},null,2));
 }else{
   const report=renderReport(result,target,flagVal('--lang')||'en');
   const out=flagVal('--out');

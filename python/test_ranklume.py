@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ranklume import audit_html, load_target, parse_html, render_report  # noqa: E402
+from ranklume import audit_html, load_target, parse_html, progress_bar, render_report  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 GOOD = ROOT / "test" / "fixtures" / "good-site"
@@ -90,11 +90,45 @@ class AuditTests(unittest.TestCase):
         indexable = next(c for c in result["checks"] if c["id"] == "indexable")
         self.assertEqual(indexable["status"], "fail")
 
+    def test_every_failed_check_has_problem_solution_steps_verify(self):
+        result = audit_fixture(BAD)
+        failed = [c for c in result["checks"] if c["status"] == "fail"]
+        self.assertGreater(len(failed), 5)
+        for check in failed:
+            self.assertIn(check["id"], check["problem"])
+            self.assertTrue(check["why"])
+            self.assertGreater(len(check["solution"]), 10)
+            self.assertGreaterEqual(len(check["steps"]), 3)
+            self.assertIn("ranklume.py", check["verify"])
+            if check["id"] in {"canonical", "open-graph", "robots-txt", "sitemap",
+                               "llms-txt", "viewport", "lang", "twitter-card"}:
+                self.assertIn("scripts/fix.mjs", check["command"])
+                self.assertIn("--write", check["command"])
+        by_id = {c["id"]: c for c in result["checks"]}
+        self.assertIn("# Demo Bakery", by_id["llms-txt"]["solution"])
+        self.assertIn('og:title" content="Demo Bakery"', by_id["open-graph"]["solution"])
+        report = render_report(result, str(BAD))
+        self.assertIn("## Problem → Solution (every failed check)", report)
+        self.assertIn("**Problem:**", report)
+        self.assertIn("**Why:**", report)
+        self.assertIn("**Solution** — copy-paste this:", report)
+        self.assertIn("**Steps:**", report)
+        self.assertIn("**Verify:**", report)
+
+    def test_visual_percentage_bar(self):
+        self.assertEqual(progress_bar(0), "░" * 20 + " 0%")
+        self.assertEqual(progress_bar(100), "█" * 20 + " 100%")
+        self.assertEqual(progress_bar(50), "█" * 10 + "░" * 10 + " 50%")
+        report = render_report(audit_fixture(BAD), str(BAD))
+        self.assertIn("## Visual summary", report)
+        self.assertIn("Overall score  " + progress_bar(15), report)
+        self.assertLess(report.index("## Visual summary"), report.index("## Top fixes"))
+
     def test_report_has_score_fixes_and_next_steps(self):
         report = render_report(audit_fixture(BAD), str(BAD))
         self.assertIn("Score: 15/100", report)
         self.assertIn("## Top fixes", report)
-        self.assertIn("Why it matters:", report)
+        self.assertIn("Why:", report)
         self.assertIn("## Your next 3 steps", report)
 
 

@@ -118,6 +118,194 @@ export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps sea
 export const nextSteps=result=>result.topFixes.slice(0,3).map((c,i)=>
   `${i+1}. ${c.effort==='auto'?'Let Ranklume fix':'Fix'} **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}`);
 
+// ---- Problem -> Solution -------------------------------------------------
+// Every failed check carries: problem (what is wrong, with your own values),
+// solution (exact copy-paste snippet built from your title/description/URL),
+// steps (numbered, beginner plain English: where to paste, what to change),
+// verify (how to prove it worked) and, for auto-fixable checks, the exact
+// Ranklume fix command. Placeholders in [brackets] are the only parts you
+// must replace with your own real content — Ranklume never invents it.
+const escAttr=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const trimTo=(s,max)=>{if(!s||s.length<=max)return s||'';const cut=s.slice(0,max-1);return cut.slice(0,cut.lastIndexOf(' ')>0?cut.lastIndexOf(' '):max-1).trim()+'…';};
+const originOf=u=>{try{return u?new URL(u).origin:null;}catch{return null;}};
+export function fixCommand(ctx={}){
+  const base=(ctx.base||originOf(ctx.url)||'https://example.com').replace(/\/$/,'');
+  const dir=ctx.fixTarget||(ctx.target&&!/^https?:\/\//.test(ctx.target)?ctx.target:'./your-site-folder');
+  return `node scripts/fix.mjs ${dir} --base ${base}          # dry-run: shows the plan, writes nothing\nnode scripts/fix.mjs ${dir} --base ${base} --write  # apply after you approve the plan`;
+}
+export function auditCommand(ctx={}){
+  const base=ctx.base?` --base ${ctx.base.replace(/\/$/,'')}`:'';
+  return `node scripts/audit.mjs ${ctx.target||ctx.url||'<your-site-folder-or-url>'}${base}`;
+}
+const HEAD_STEPS=['Open the page file (usually `index.html` or your template/layout file).',
+  'Find the closing `</head>` tag and paste the code just above it.',
+  'Replace anything in [brackets] with your own real text or URL, then save and deploy.'];
+const FILE_STEPS=name=>[`Create a new file named \`${name}\` in your site root (the same folder as your home page, so it is served at \`/${name}\`).`,
+  'Paste the content above into it exactly as shown.',
+  'Replace anything in [brackets], save, and deploy.'];
+const BODY_STEPS=['Open the page file (usually `index.html` or your template/layout file).',
+  'Paste or edit the code inside `<body>...</body>` where the content belongs.',
+  'Replace anything in [brackets] with your own real content, then save and deploy.'];
+
+export function solutionFor(check,ctx={}){
+  const p=ctx.p||{};
+  const base=(ctx.base||originOf(ctx.url)||'https://example.com').replace(/\/$/,'');
+  const pageUrl=ctx.url||base+'/';
+  const title=p.title||'[Your Page Title]';
+  const desc=p.description||'[One or two sentences that sell the click: what this page offers and why it is worth visiting.]';
+  const verifyAudit=`Re-run the audit and check that \`${check.id}\` now passes:\n${auditCommand(ctx)}`;
+  const S=(solution,solutionLang,steps,verify=verifyAudit)=>({solution,solutionLang,steps,verify});
+  switch(check.id){
+    case 'title': return S(`<title>${escAttr(p.h1?.[0]||title)}</title>`,'html',HEAD_STEPS,
+      `Open the page, view source (Ctrl+U) and confirm the <title> is there. Then: ${verifyAudit}`);
+    case 'title-length': {
+      const now=p.title||''; const suggestion=now.length>60?trimTo(now,60):`${now} — [add your main keyword or benefit]`;
+      return S(`<!-- Now (${now.length} chars): ${now} -->\n<title>${escAttr(suggestion)}</title>`,'html',
+        ['Your title must be 10-60 characters so search engines do not cut it off.',
+         ...HEAD_STEPS.slice(0,1),'Replace the existing <title>...</title> line with the one above (edit the words, keep your main keyword near the front).','Save and deploy.'],
+        `Count the characters (aim 10-60), then: ${verifyAudit}`);
+    }
+    case 'meta-description': return S(`<meta name="description" content="${escAttr(desc)}">`,'html',
+      ['Write 1-2 sentences (50-160 characters) that sell the click — Ranklume will not invent this for you.',...HEAD_STEPS]);
+    case 'meta-description-length': {
+      const now=p.description||'';
+      const suggestion=now.length>160?trimTo(now,160):`${now} [Add one short benefit or call to action.]`;
+      return S(`<!-- Now (${now.length} chars): ${now} -->\n<meta name="description" content="${escAttr(suggestion)}">`,'html',
+        ['Your meta description must be 50-160 characters; longer text gets cut off in search results.',
+         'Open the page file and replace the existing <meta name="description" ...> line with the one above.',
+         'Edit the words so it still reads naturally, save, and deploy.'],
+        `Count the characters (aim 50-160), then: ${verifyAudit}`);
+    }
+    case 'canonical': return S(`<link rel="canonical" href="${escAttr(pageUrl)}">`,'html',HEAD_STEPS);
+    case 'canonical-match': return S(`<!-- Replace the wrong canonical (${p.canonical||''}) with this page's own URL: -->\n<link rel="canonical" href="${escAttr(pageUrl)}">`,'html',
+      ['Open the page file and find the existing <link rel="canonical" ...> line.',
+       'Replace its href with the URL above (this page itself), unless this page is a deliberate duplicate of another page.',
+       'Save and deploy.'],
+      `View source and confirm the canonical equals ${pageUrl}. Then: ${verifyAudit}`);
+    case 'viewport': return S('<meta name="viewport" content="width=device-width, initial-scale=1">','html',HEAD_STEPS,
+      `Open the page on a phone (or shrink the browser) — it should fit the screen without zooming. Then: ${verifyAudit}`);
+    case 'lang': return S(`<html lang="${escAttr(p.lang||'en')}">`,'html',
+      ['Open the page file and find the opening <html> tag at the very top.',
+       'Add lang="en" (or your real language code, e.g. "bn" for Bangla, "es" for Spanish) as shown.',
+       'Save and deploy.']);
+    case 'open-graph': return S([
+      `<meta property="og:title" content="${escAttr(p.ogTitle||title)}">`,
+      `<meta property="og:description" content="${escAttr(p.ogDescription||desc)}">`,
+      `<meta property="og:image" content="${escAttr(p.ogImage||base+'/[your-share-image-1200x630.jpg]')}">`,
+      `<meta property="og:url" content="${escAttr(pageUrl)}">`,
+      '<meta property="og:type" content="website">'].join('\n'),'html',
+      [...HEAD_STEPS,'The og:image must be a real, publicly reachable image URL (1200x630 px works best).'],
+      `Share the link in a chat or use a social preview checker — title, description and image should appear. Then: ${verifyAudit}`);
+    case 'twitter-card': return S('<meta name="twitter:card" content="summary_large_image">','html',HEAD_STEPS);
+    case 'h1': return S(p.h1?.length>1
+      ? `<!-- You have ${p.h1.length} h1 headings. Keep ONE as the h1 and demote the rest to h2: -->\n<h1>${escAttr(p.h1[0])}</h1>\n<h2>${escAttr(p.h1[1])}</h2>`
+      : `<h1>${escAttr(p.title||title)}</h1>`,'html',
+      ['Open the page file and find where the main heading belongs, near the top of <body>.',
+       p.h1?.length>1?'Keep the most important heading as <h1> and change every other <h1> to <h2>.':'Paste the <h1> above and edit the words so it says exactly what this page is about.',
+       'Save and deploy.']);
+    case 'heading-order': return S(`<!-- Problem: ${check.detail}. Nest headings in order, never skip a level: -->\n<h1>Main topic</h1>\n  <h2>Section</h2>\n    <h3>Sub-section</h3>\n  <h2>Next section</h2>`,'html',
+      ['Open the page file and list your headings in order (h1, h2, h3...).',
+       'Where a level is skipped (for example h1 straight to h3), change the deeper heading to the next level down (h2).',
+       'Save and deploy.']);
+    case 'image-alt': return S('<!-- Give every image alt text that describes it. Example: -->\n<img src="[your-image.jpg]" alt="[Describe this image in a few words]">\n<!-- Decorative images only: alt="" -->','html',
+      [`${p.imagesNoAlt||'Some'} image(s) on this page have no alt text. Open the page file and find each <img> tag.`,
+       'Add alt="..." describing that exact image (Ranklume will not invent alt text for you).',
+       'Save and deploy.']);
+    case 'image-dimensions': return S('<!-- Add the real width and height of each image (in pixels): -->\n<img src="[your-image.jpg]" alt="[description]" width="[1200]" height="[630]">','html',
+      [`${p.imagesNoDimensions||'Some'} image(s) have no width/height, so the page jumps while they load.`,
+       'Open the page file, find each <img> tag, and add its real width and height attributes.',
+       'Save and deploy.'],
+      `Reload the page slowly (DevTools > Network > Slow 4G) — text should not jump as images load. Then: ${verifyAudit}`);
+    case 'schema': case 'schema-types': return S(JSON.stringify({'@context':'https://schema.org','@graph':[
+      {'@type':'WebSite',name:p.ogSiteName||title,url:base+'/'},
+      {'@type':'Organization',name:p.ogSiteName||title,url:base+'/'}]},null,2)
+      .replace(/^/,'<script type="application/ld+json">\n').replace(/$/,'\n</script>'),'html',
+      ['This skeleton uses only your existing site name and URL. For richer results, change @type to what the page really is (Article, Product, LocalBusiness, FAQPage...) and add only facts that are true.',
+       ...HEAD_STEPS],
+      `Paste your page URL into Google's Rich Results Test (search.google.com/test/rich-results) — it should detect the structured data with no errors. Then: ${verifyAudit}`);
+    case 'robots-txt': return S(`User-agent: *\nAllow: /\n\nSitemap: ${base}/sitemap.xml`,'text',FILE_STEPS('robots.txt'),
+      `Open ${base}/robots.txt in your browser — you should see the text above. Then: ${verifyAudit}`);
+    case 'sitemap': return S(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${base}/</loc></url>\n  <url><loc>${base}/[another-page]</loc></url>\n</urlset>`,'xml',
+      [...FILE_STEPS('sitemap.xml'),'List every important page URL, one <url> block each.',
+       'Add the line `Sitemap: '+base+'/sitemap.xml` to robots.txt, and submit the sitemap in Google Search Console and Bing Webmaster Tools.'],
+      `Open ${base}/sitemap.xml in your browser — it should list your URLs with no XML error. Then: ${verifyAudit}`);
+    case 'llms-txt': return S(`# ${p.ogSiteName||title}\n\n> ${desc}\n\n## Pages\n- [Home](${base}/)\n- [About](${base}/[about])`,'markdown',FILE_STEPS('llms.txt'),
+      `Open ${base}/llms.txt in your browser — you should see the text above. Then: ${verifyAudit}`);
+    case 'favicon': case 'favicon-sizes': return S([
+      '<link rel="icon" href="/favicon.ico" sizes="32x32">',
+      '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+      '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'].join('\n'),'html',
+      ['Put your icon files (favicon.ico, favicon.svg, apple-touch-icon.png 180x180) in your site root.',
+       ...HEAD_STEPS],
+      `Reload the page — your icon should show in the browser tab. Then: ${verifyAudit}`);
+    case 'indexable': return S('<!-- Remove this line (or the word noindex) so search engines may index the page: -->\n<meta name="robots" content="noindex">\n<!-- Keep it only on pages that must stay hidden (admin, thank-you pages). -->','html',
+      ['Open the page file and find <meta name="robots" ...> in <head>.',
+       'Delete the whole line, or remove just the word noindex from its content.',
+       'Save and deploy.'],
+      `View source and confirm noindex is gone. Then request indexing in Google Search Console (URL Inspection > Request Indexing). Also: ${verifyAudit}`);
+    case 'https': return S(`# Your page is served over plain HTTP. Turn on HTTPS at your host, then force it.\n# Most hosts (Vercel, Netlify, Cloudflare, cPanel) do this in one click:\n#   1. Enable the free SSL/TLS certificate for your domain.\n#   2. Turn on "Force HTTPS" / redirect http -> https.\n# Your URL should become: ${pageUrl.replace(/^http:/,'https:')}`,'bash',
+      ['Open your hosting control panel and enable the free SSL certificate (Let\'s Encrypt) for your domain.',
+       'Turn on the "Force HTTPS" redirect so every http:// visit goes to https://.',
+       'Update any hard-coded http:// links in your pages to https://.'],
+      `Open ${pageUrl.replace(/^http:/,'https:')} — the browser should show a padlock with no warning. Then: ${verifyAudit}`);
+    case 'broken-internal-links': return S(`<!-- These internal links point to pages that do not exist:\n${(ctx.broken||[]).map(b=>`     ${typeof b==='string'?b:`${b.page} -> ${b.href}`}`).join('\n')||'     '+check.detail}\n     Fix each href to a real page, or remove the link. Example: -->\n<a href="/[real-page]">[link text]</a>`,'html',
+      ['Open the page file(s) named above and find each broken <a href="...">.',
+       'Point it at the correct existing page, or delete the link if the page is gone for good.',
+       'Save and deploy.']);
+    case 'duplicate-titles': return S(`<!-- Same title on several pages: ${check.detail}\n     Give each page its own title, e.g.: -->\n<title>[This Page Topic] | ${escAttr(p.ogSiteName||'[Your Site Name]')}</title>`,'html',
+      ['Open each page listed above.',...HEAD_STEPS.slice(1),
+       'Make every title unique: page topic first, then your site name.']);
+    case 'duplicate-descriptions': return S(`<!-- Same meta description on several pages: ${check.detail}\n     Give each page its own, e.g.: -->\n<meta name="description" content="[What THIS page offers, in 50-160 characters]">`,'html',
+      ['Open each page listed above.',
+       'Replace the meta description with one written for that page only (50-160 characters).',
+       'Save and deploy.']);
+    case 'page-weight': return S(`# This page's HTML is ${check.detail.split(' ')[0]} KB (aim <= 100 KB).\n# Biggest wins, in order:\n#   1. Move inline <style>/<script> blocks into external .css/.js files.\n#   2. Lazy-load below-the-fold images:  <img loading="lazy" ...>\n#   3. Turn on gzip/brotli compression at your host/CDN.\n#   4. Remove unused CSS/JS and duplicate markup.`,'bash',
+      ['Open the page file and move large inline <style> and <script> blocks into external files.',
+       'Add loading="lazy" to images below the first screen.',
+       'Enable gzip/brotli compression in your host or CDN settings, then deploy.'],
+      `Run the page through PageSpeed Insights (pagespeed.web.dev) and compare. Then: ${verifyAudit}`);
+    case 'render-blocking': return S('<!-- Add defer (or async) to head scripts so the page paints first: -->\n<script src="/[your-script.js]" defer></script>\n<!-- Or move the script to just before </body>. -->','html',
+      ['Open the page file and find <script> tags inside <head> without async/defer.',
+       'Add defer to each one (keep the order if scripts depend on each other), or move them to the end of <body>.',
+       'Test the page still works, then deploy.'],
+      `Run PageSpeed Insights (pagespeed.web.dev) — "render-blocking resources" should drop. Then: ${verifyAudit}`);
+    case 'hreflang': return S([
+      `<link rel="alternate" hreflang="en" href="${base}/">`,
+      `<link rel="alternate" hreflang="bn" href="${base}/bn/">`,
+      `<link rel="alternate" hreflang="x-default" href="${base}/">`].join('\n'),'html',
+      ['Use valid codes only: language (en, bn) or language-region (en-us), plus x-default for the fallback.',
+       'Put the full set of hreflang links on EVERY language version, each pointing at all the others (reciprocal).',
+       ...HEAD_STEPS.slice(0,1),'Paste the corrected links in <head>, save, and deploy.']);
+    case 'word-count': return S(`<!-- This page has ${p.wordCount??'very few'} words (aim 300+ that truly answer the search).\n     Outline that earns rankings and AI citations:\n     1. Direct answer in the first paragraph.\n     2. H2 sections for each sub-question visitors ask.\n     3. Real examples, prices, steps or proof — only facts that are true.\n     4. FAQ at the end with the questions customers actually ask. -->`,'html',
+      ['Write the missing content for humans first: answer the search intent fully, in your own words.',
+       'Use one h1, then h2 sections; link to related pages on your site.',
+       'Save and deploy. Do not pad with repeated keywords — that hurts.']);
+    case 'internal-links': return S('<!-- Link to related pages on your own site with descriptive words: -->\n<p>See also our <a href="/[related-page]">[descriptive link text]</a>.</p>','html',BODY_STEPS);
+    case 'external-links': return S('<!-- Cite a credible source where you make a claim: -->\n<p>According to <a href="https://[credible-source.example/page]" rel="noopener">[source name]</a>, ...</p>','html',BODY_STEPS);
+    case 'robots-crawlers': return S(`# Problem: ${check.detail}\n# Remove "Disallow: /" for search crawlers. Safe robots.txt:\nUser-agent: *\nAllow: /\n\nSitemap: ${base}/sitemap.xml`,'text',
+      ['Open robots.txt in your site root.',
+       'Delete the "Disallow: /" rule under Googlebot/Bingbot/YandexBot/Baiduspider (or under User-agent: *). Blocking AI crawlers (GPTBot, PerplexityBot, CCBot) is your choice — remove those blocks too if you want AI-answer visibility.',
+       'Save and deploy.'],
+      `Open ${base}/robots.txt and confirm no search crawler is disallowed. Then test in Google Search Console (Settings > robots.txt). Also: ${verifyAudit}`);
+    default: return S(check.fix,'text',['Open the page file.','Apply the fix above.','Save and deploy.']);
+  }
+}
+
+// Attach problem/solution/steps/verify (+ fix command for auto checks) to
+// every failed check. Passing checks are left untouched.
+export function attachSolutions(checks,ctx={}){
+  for(const c of checks){
+    if(c.status!=='fail')continue;
+    const help=FIX_HELP[c.id]||{};
+    c.problem=`${c.id}: ${c.detail}`;
+    c.why=c.why||help.why||'Fixing this helps search engines and AI assistants understand your page.';
+    Object.assign(c,solutionFor(c,ctx));
+    if((c.effort||help.effort)==='auto')c.command=fixCommand(ctx);
+  }
+  return checks;
+}
+
+
 const C=(id,weight,pass,detail,fix)=>({id,weight,status:pass?'pass':'fail',detail,fix});
 const normUrl=u=>{try{const x=new URL(u);x.hash='';x.search='';let s=x.toString();if(s.endsWith('/')&&x.pathname!=='/')s=s.slice(0,-1);return s;}catch{return (u||'').replace(/\/$/,'');}};
 
@@ -174,7 +362,7 @@ export function blockedCrawlers(robotsTxt){
 }
 export const validHreflang=l=>l==='x-default'||/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(l||'');
 
-export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null}={}){
+export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null}={}){
   const p=parseHtml(html); const checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
   checks.push(C('title-length',4,!!p.title&&p.title.length>=10&&p.title.length<=60,p.title?`${p.title.length} chars (aim 10-60)`:'missing','Keep the title between 10 and 60 characters so it is not cut off in search results.'));
@@ -235,6 +423,7 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
     broken=brokenInternalLinks(p.anchors,pagePath,fileSet);
     checks.push(C('broken-internal-links',6,broken.length===0,broken.length?broken.join(', '):'all internal links resolve','Fix or remove internal links that point to pages that do not exist.'));
   }
+  attachSolutions(checks,{p,url,target:target||url,base,fixTarget,broken});
   const total=checks.reduce((a,c)=>a+c.weight,0), got=checks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   return {score:Math.round(got/total*100),parsed:p,checks,brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
@@ -291,7 +480,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
     const html=await readFile(file,'utf8');
     const urlPath=pagePath==='index.html'?'':pagePath.replace(/index\.html$/,'');
     const url=cleanBase?`${cleanBase}/${urlPath}`:null;
-    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet});
+    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet,target:dir,base:cleanBase,fixTarget:dir});
     return {path:pagePath,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:r.brokenLinks,
       title:r.parsed.title,description:r.parsed.description};
   });
@@ -314,6 +503,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
       brokenLinks.length?brokenLinks.map(b=>`${b.page} -> ${b.href}`).join('; '):'all internal links resolve',
       'Fix or remove internal links that point to pages that do not exist.'),
   ];
+  attachSolutions(siteChecks,{base:cleanBase,target:dir,fixTarget:dir,broken:brokenLinks});
   const avg=pages.length?pages.reduce((a,p)=>a+p.score,0)/pages.length:0;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
@@ -334,14 +524,56 @@ export async function auditSite(dir,{base=null,cap=100}={}){
 const BN={title:'টাইটেল','title-length':'টাইটেলের দৈর্ঘ্য','meta-description':'মেটা ডেসক্রিপশন','meta-description-length':'মেটা ডেসক্রিপশনের দৈর্ঘ্য',canonical:'ক্যানোনিকাল লিংক','canonical-match':'ক্যানোনিকাল মিল',viewport:'মোবাইল ভিউপোর্ট',lang:'ভাষা (lang)','open-graph':'সোশ্যাল শেয়ার (Open Graph)','twitter-card':'Twitter কার্ড',h1:'প্রধান হেডিং (H1)','heading-order':'হেডিংয়ের ক্রম','image-alt':'ছবির alt টেক্সট','image-dimensions':'ছবির width/height',schema:'Schema ডেটা','robots-txt':'robots.txt',sitemap:'sitemap.xml','llms-txt':'llms.txt (AI সার্চ)',favicon:'ফেভিকন',indexable:'সার্চে দেখানো যাবে কিনা',https:'HTTPS','broken-internal-links':'ভাঙা ভেতরের লিংক','duplicate-titles':'একই টাইটেল বারবার','duplicate-descriptions':'একই ডেসক্রিপশন বারবার','page-weight':'পেজের ওজন','render-blocking':'রেন্ডার-ব্লকিং স্ক্রিপ্ট',hreflang:'hreflang ভাষা টার্গেটিং','favicon-sizes':'ফেভিকনের সাইজ','schema-types':'Schema টাইপ','word-count':'শব্দ সংখ্যা (পাতলা কনটেন্ট)','internal-links':'ভেতরের লিংক','external-links':'বাইরের লিংক','robots-crawlers':'robots.txt-এ ক্রলার ব্লক'};
 
 
+
+// Visual percentage bar for Markdown reports: ████████░░░░░░░░░░░░ 42%
+export const progressBar=(pct,width=20)=>{
+  if(pct==null||Number.isNaN(pct))return '░'.repeat(width)+'  —';
+  const filled=Math.max(0,Math.min(width,Math.round(pct/100*width)));
+  return '█'.repeat(filled)+'░'.repeat(width-filled)+` ${pct}%`;
+};
+function renderVisualSummary(result){
+  const lines=[`## Visual summary\n`,`\`\`\`text`,`Overall score  ${progressBar(result.score)}`];
+  if(result.readiness)for(const [k,v] of Object.entries(result.readiness))
+    lines.push(`${k.padEnd(14)} ${progressBar(v)}`);
+  if(result.engines){lines.push('');
+    for(const [k,v] of Object.entries(result.engines))
+      lines.push(`${k.split(' (')[0].padEnd(14)} ${progressBar(v)}`);}
+  lines.push('```','');
+  return lines.join('\n')+'\n';
+}
+function solutionBlock(c,indent='   '){
+  if(!c.solution)return '';
+  const steps=(c.steps||[]).map((st,i)=>`${indent}${i+1}. ${st}`).join('\n');
+  return `\n${indent}- **Problem:** ${c.problem||c.detail}`
+    +`\n${indent}- **Solution** — copy-paste this:\n\n\`\`\`${c.solutionLang||'text'}\n${c.solution}\n\`\`\``
+    +(steps?`\n${indent}- **Steps:**\n${steps}`:'')
+    +(c.command?`\n${indent}- **Or let Ranklume apply it** (dry-run first, approve, then --write):\n\n\`\`\`bash\n${c.command}\n\`\`\``:'')
+    +(c.verify?`\n${indent}- **Verify:** ${c.verify}`:'');
+}
 function renderFixes(result){
   if(!result.topFixes.length)return 'Nothing to fix. 🎉';
-  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - Why it matters: ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}**`).join('\n');
+  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - **Why:** ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}**${solutionBlock(c)}`).join('\n');
+}
+// Every failed check (not just the top 10), Problem -> Solution. Site reports
+// group repeats by check id and say how many pages are affected; the JSON
+// output keeps every per-page instance.
+function renderProblemSolution(result){
+  let failed;
+  if(result.site){
+    const byId=new Map();
+    for(const pg of result.pages)for(const c of pg.checks)if(c.status==='fail'){
+      const cur=byId.get(c.id)||{...c,pages:0};cur.pages++;byId.set(c.id,cur);}
+    for(const c of result.siteChecks)if(c.status==='fail'&&!byId.has(c.id))byId.set(c.id,{...c,pages:result.pageCount});
+    failed=[...byId.values()].sort((a,b)=>b.weight-a.weight);
+  }else failed=result.checks.filter(c=>c.status==='fail');
+  if(!failed.length)return '';
+  const items=failed.map(c=>`### ❌ ${c.id}${c.pages&&c.pages>1?` (${c.pages} pages)`:''}\n\n- **Problem:** ${c.problem||c.detail}\n- **Why:** ${c.why||''}${solutionBlock(c,'').replace(/^\n- \*\*Problem:\*\*[^\n]*/,'')}`).join('\n\n');
+  return `## Problem → Solution (every failed check)\n\n${items}\n\n`;
 }
 function renderReadiness(result){
   if(!result.readiness)return '';
-  const rows=Object.entries(result.readiness).map(([k,v])=>`| ${k} | ${v==null?'—':v+'/100'} |`).join('\n');
-  const engines=result.engines?`\n### Per-engine readiness\n\n| Engine | Readiness |\n|---|---|\n${Object.entries(result.engines).map(([k,v])=>`| ${k} | ${v==null?'—':v+'/100'} |`).join('\n')}\n`:'';
+  const rows=Object.entries(result.readiness).map(([k,v])=>`| ${k} | \`${progressBar(v)}\` |`).join('\n');
+  const engines=result.engines?`\n### Per-engine readiness\n\n| Engine | Readiness |\n|---|---|\n${Object.entries(result.engines).map(([k,v])=>`| ${k} | \`${progressBar(v)}\` |`).join('\n')}\n`:'';
   return `## Ranking readiness\n\n| Area | Score |\n|---|---|\n${rows}\n${engines}\n_On-page signals only: real authority comes from earned links, reviews and content quality — see docs/RANKING-PLAYBOOK.md. No score guarantees a top position on any engine._\n\n`;
 }
 function renderNextSteps(result){
@@ -355,18 +587,26 @@ export function renderReport(result,target,lang='en'){
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
   const scoreColor=result.score>=80?'#16a34a':result.score>=50?'#d97706':'#dc2626';
+  const barColor=v=>v==null?'#9ca3af':v>=80?'#16a34a':v>=50?'#d97706':'#dc2626';
+  const barHtml=v=>`<div class="bar" role="img" aria-label="${v==null?'no score':v+' percent'}"><div class="bar-fill" style="width:${v==null?0:v}%;background:${barColor(v)}"></div></div>`;
   const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}</td></tr>`).join('');
-  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why it matters: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}</strong></li>`).join('')||'<li>Nothing to fix. 🎉</li>';
+  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Ranklume apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
+  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
+  const failedById=new Map();
+  const collect=(checks,pages)=>{for(const c of checks)if(c.status==='fail'){const cur=failedById.get(c.id)||{...c,pages:0};cur.pages+=pages;failedById.set(c.id,cur);}};
+  if(result.site){for(const pg of result.pages)collect(pg.checks,1);collect(result.siteChecks.filter(c=>!failedById.has(c.id)),result.pageCount);}
+  else collect(result.checks,1);
+  const problemSolution=failedById.size?`<h2>Problem → Solution (every failed check)</h2>${[...failedById.values()].sort((a,b)=>b.weight-a.weight).map(c=>`<h3>✗ ${escapeHtml(c.id)}${c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''}</h3><p><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><span class="muted">Why: ${escapeHtml(c.why||'')}</span></p>${solutionHtml(c).replace(/^<br><strong>Problem:<\/strong>[^<]*/,'')}`).join('')}`:'';
   const steps=result.topFixes.length?nextSteps(result).map(s=>`<li>${escapeHtml(s.replace(/^\d+\. /,'').replace(/\*\*/g,''))}</li>`).join(''):'<li>Nothing urgent — re-run Ranklume after your next content change.</li>';
   const body=result.site?`
     <h2>Pages (${result.pageCount}${result.capped?` of ${result.totalPages}`:''})</h2>
@@ -395,18 +635,18 @@ h1{margin:0 0 6px;font-size:26px}h2{margin:28px 0 12px;font-size:19px}
 table{width:100%;border-collapse:collapse;background:transparent}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top}
 td.pass{color:#16a34a;font-weight:700}td.fail{color:#dc2626;font-weight:700}
-ol{line-height:1.65;padding-left:22px}
-footer{color:#6b7280;font-size:14px}
+ol{line-height:1.65;padding-left:22px}pre{background:#0b1020;color:#e5e7eb;border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.5}h3{margin:22px 0 8px;font-size:16px}
+footer{color:#6b7280;font-size:14px}.bar{background:#e5e7eb;border-radius:999px;height:14px;overflow:hidden;min-width:120px}.bar-fill{height:100%;border-radius:999px}@media(prefers-color-scheme:dark){.bar{background:#26304f}}
 </style></head><body><main>
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
-<div><h1>Ranklume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p></div></div>
+<div style="flex:1;min-width:240px"><h1>Ranklume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
 <div class="card">${body}
 <h2>Ranking readiness</h2>
-<table><thead><tr><th>Area</th><th>Score</th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'/100'}</strong></td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Area</th><th>Score</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
 <h2>Per-engine readiness</h2>
-<table><thead><tr><th>Engine</th><th>Readiness</th></tr></thead><tbody>${Object.entries(result.engines||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'/100'}</strong></td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Engine</th><th>Readiness</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.engines||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
 <p class="muted">On-page signals only — no score guarantees a top position on any engine.</p>
-<h2>Top fixes</h2><ol>${fixes}</ol><h2>Your next 3 steps</h2><ol>${steps}</ol></div>
+<h2>Top fixes</h2><ol>${fixes}</ol>${problemSolution}<h2>Your next 3 steps</h2><ol>${steps}</ol></div>
 <footer>Generated by Ranklume. A score is a checklist result, not a ranking guarantee.</footer>
 </main></body></html>
 `;
@@ -429,7 +669,7 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
     return html==null?null:{url,html};
   });
   const pages=fetched.filter(Boolean).map(({url,html})=>{
-    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url});
+    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,target:baseUrl,base:origin});
     let path;try{path=new URL(url).pathname;}catch{path=url;}
     return {path,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:[],
       title:r.parsed.title,description:r.parsed.description};
@@ -450,6 +690,7 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
       duplicateDescriptions.length?duplicateDescriptions.map(d=>`same description on ${d.pages.join(', ')}`).join('; '):'all descriptions unique',
       'Give every page a unique meta description.'),
   ];
+  attachSolutions(siteChecks,{base:origin,target:baseUrl});
   const avg=pages.reduce((a,p)=>a+p.score,0)/pages.length;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);

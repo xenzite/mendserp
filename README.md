@@ -7,7 +7,7 @@
 [![Python >= 3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](python/README.md)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](package.json)
 
-Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, explains **why each fix matters, its impact, and whether it is auto or manual**, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first (score, Technical/Content/Authority/AI-search and per-engine bars), then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
 Zero setup. Zero API keys. Zero dependencies. Node ≥ 20 — or Python ≥ 3.10 for the [Python edition](python/README.md).
 
@@ -61,7 +61,7 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 | Schema.org | Validates JSON-LD; fix mode writes a `suggested-schema.json` WebSite/Organization skeleton from your existing site name for review — never injected automatically |
 | Ranking readiness | Every report groups scores into **Technical / Content / Authority / AI-search** plus **per-engine readiness** for Google, the Bing family (Bing, Yahoo, DuckDuckGo, Ecosia), Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) |
 | Ranking playbook | [docs/RANKING-PLAYBOOK.md](docs/RANKING-PLAYBOOK.md) + `seo-rank` skill: keyword intent, E-E-A-T, Core Web Vitals, per-engine submission (Search Console, Bing Webmaster, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt crawler choices, hreflang, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan |
-| Reports | Plain-language Markdown or self-contained HTML report (`--html`), each fix with why-it-matters + impact + effort and a **Your next 3 steps** section; `--json` for agents and scripts |
+| Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/ranklume.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
@@ -105,7 +105,7 @@ Only deterministic, safe things: viewport, canonical, Open Graph/Twitter tags bu
 `llms.txt` is a plain-text file that helps AI assistants discover and cite your site's key pages — part of GEO/AEO (AI-search) readiness, alongside crawler access in `robots.txt` and Schema.org structured data.
 
 **What does the report actually tell me?**
-Not just a score: every top fix explains why it matters in plain English, its impact (high/medium/low), whether Ranklume can fix it automatically or it needs your content, and the report ends with **Your next 3 steps**.
+Not just a score: the report opens with visual percentage bars, then every failed check shows the problem, why it matters, the exact copy-paste solution code, numbered steps for beginners, and how to verify — plus the exact fix command for anything Ranklume can apply itself. It ends with **Your next 3 steps**.
 
 **What language is the report in?**
 Plain English by default; add `--lang bn` for an optional Bangla summary section.

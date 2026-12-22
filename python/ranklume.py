@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # Plain-English help for every fix: why it matters, impact, and who does the work.
 FIX_HELP = {
@@ -159,6 +159,167 @@ def parse_html(html: str) -> dict:
     }
 
 
+# ---- Problem -> Solution ---------------------------------------------------
+# Every failed check carries: problem (with your own values), solution (exact
+# copy-paste snippet built from your title/description/URL), steps (numbered,
+# beginner plain English), verify, and for auto-fixable checks the exact
+# Ranklume fix command. [Brackets] = replace with your own real content.
+_HEAD_STEPS = [
+    "Open the page file (usually `index.html` or your template/layout file).",
+    "Find the closing `</head>` tag and paste the code just above it.",
+    "Replace anything in [brackets] with your own real text or URL, then save and deploy.",
+]
+_BODY_STEPS = [
+    "Open the page file (usually `index.html` or your template/layout file).",
+    "Paste or edit the code inside `<body>...</body>` where the content belongs.",
+    "Replace anything in [brackets] with your own real content, then save and deploy.",
+]
+
+
+def _file_steps(name: str) -> list[str]:
+    return [
+        f"Create a new file named `{name}` in your site root (the same folder as your home page, so it is served at `/{name}`).",
+        "Paste the content above into it exactly as shown.",
+        "Replace anything in [brackets], save, and deploy.",
+    ]
+
+
+def _esc_attr(value: str) -> str:
+    return value.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+
+
+def solution_for(check: dict, p: dict, url: str | None, target: str | None) -> dict:
+    origin = "{0.scheme}://{0.netloc}".format(urlparse(url)) if url else "https://example.com"
+    page_url = url or origin + "/"
+    title = p["title"] or "[Your Page Title]"
+    desc = p["description"] or "[One or two sentences that sell the click: what this page offers and why it is worth visiting.]"
+    audit_cmd = f"python3 python/ranklume.py {target or page_url}"
+    verify = f"Re-run the audit and check that `{check['id']}` now passes:\n{audit_cmd}"
+
+    def sol(solution: str, lang: str, steps: list[str], verify_text: str = verify) -> dict:
+        return {"solution": solution, "solutionLang": lang, "steps": steps, "verify": verify_text}
+
+    cid = check["id"]
+    if cid == "title":
+        return sol(f"<title>{_esc_attr(title)}</title>", "html", _HEAD_STEPS,
+                   f"Open the page, view source (Ctrl+U) and confirm the <title> is there. Then: {verify}")
+    if cid == "meta-description":
+        return sol(f'<meta name="description" content="{_esc_attr(desc)}">', "html",
+                   ["Write 1-2 sentences (50-160 characters) that sell the click — Ranklume will not invent this for you."] + _HEAD_STEPS)
+    if cid == "canonical":
+        return sol(f'<link rel="canonical" href="{_esc_attr(page_url)}">', "html", _HEAD_STEPS)
+    if cid == "viewport":
+        return sol('<meta name="viewport" content="width=device-width, initial-scale=1">', "html", _HEAD_STEPS,
+                   f"Open the page on a phone (or shrink the browser) — it should fit the screen without zooming. Then: {verify}")
+    if cid == "lang":
+        return sol('<html lang="en">', "html", [
+            "Open the page file and find the opening <html> tag at the very top.",
+            'Add lang="en" (or your real language code, e.g. "bn" for Bangla, "es" for Spanish) as shown.',
+            "Save and deploy."])
+    if cid == "open-graph":
+        return sol("\n".join([
+            f'<meta property="og:title" content="{_esc_attr(p["og_title"] or title)}">',
+            f'<meta property="og:description" content="{_esc_attr(p["og_description"] or desc)}">',
+            f'<meta property="og:image" content="{_esc_attr(p["og_image"] or origin + "/[your-share-image-1200x630.jpg]")}">',
+            f'<meta property="og:url" content="{_esc_attr(page_url)}">',
+            '<meta property="og:type" content="website">']), "html",
+            _HEAD_STEPS + ["The og:image must be a real, publicly reachable image URL (1200x630 px works best)."],
+            f"Share the link in a chat or use a social preview checker — title, description and image should appear. Then: {verify}")
+    if cid == "twitter-card":
+        return sol('<meta name="twitter:card" content="summary_large_image">', "html", _HEAD_STEPS)
+    if cid == "h1":
+        if p["h1_count"] > 1:
+            snippet = (f"<!-- You have {p['h1_count']} h1 headings. Keep ONE as the h1 and demote the rest to h2: -->\n"
+                       f"<h1>{_esc_attr(title)}</h1>\n<h2>[Second heading]</h2>")
+            steps = ["Open the page file and find your headings near the top of <body>.",
+                     "Keep the most important heading as <h1> and change every other <h1> to <h2>.",
+                     "Save and deploy."]
+        else:
+            snippet = f"<h1>{_esc_attr(title)}</h1>"
+            steps = ["Open the page file and find where the main heading belongs, near the top of <body>.",
+                     "Paste the <h1> above and edit the words so it says exactly what this page is about.",
+                     "Save and deploy."]
+        return sol(snippet, "html", steps)
+    if cid == "image-alt":
+        return sol('<!-- Give every image alt text that describes it. Example: -->\n'
+                   '<img src="[your-image.jpg]" alt="[Describe this image in a few words]">\n'
+                   '<!-- Decorative images only: alt="" -->', "html", [
+                       f"{p['images_no_alt']} image(s) on this page have no alt text. Open the page file and find each <img> tag.",
+                       "Add alt=\"...\" describing that exact image (Ranklume will not invent alt text for you).",
+                       "Save and deploy."])
+    if cid == "schema":
+        schema = {"@context": "https://schema.org", "@graph": [
+            {"@type": "WebSite", "name": title, "url": origin + "/"},
+            {"@type": "Organization", "name": title, "url": origin + "/"}]}
+        snippet = '<script type="application/ld+json">\n' + json.dumps(schema, indent=2) + "\n</script>"
+        return sol(snippet, "html",
+                   ["This skeleton uses only your existing site name and URL. For richer results, change @type to what the page really is (Article, Product, LocalBusiness, FAQPage...) and add only facts that are true."] + _HEAD_STEPS,
+                   f"Paste your page URL into Google's Rich Results Test (search.google.com/test/rich-results) — it should detect the structured data with no errors. Then: {verify}")
+    if cid == "robots-txt":
+        return sol(f"User-agent: *\nAllow: /\n\nSitemap: {origin}/sitemap.xml", "text", _file_steps("robots.txt"),
+                   f"Open {origin}/robots.txt in your browser — you should see the text above. Then: {verify}")
+    if cid == "sitemap":
+        return sol('<?xml version="1.0" encoding="UTF-8"?>\n'
+                   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                   f"  <url><loc>{origin}/</loc></url>\n"
+                   f"  <url><loc>{origin}/[another-page]</loc></url>\n</urlset>", "xml",
+                   _file_steps("sitemap.xml") + [
+                       "List every important page URL, one <url> block each.",
+                       f"Add the line `Sitemap: {origin}/sitemap.xml` to robots.txt, and submit the sitemap in Google Search Console and Bing Webmaster Tools."],
+                   f"Open {origin}/sitemap.xml in your browser — it should list your URLs with no XML error. Then: {verify}")
+    if cid == "llms-txt":
+        return sol(f"# {title}\n\n> {desc}\n\n## Pages\n- [Home]({origin}/)\n- [About]({origin}/[about])",
+                   "markdown", _file_steps("llms.txt"),
+                   f"Open {origin}/llms.txt in your browser — you should see the text above. Then: {verify}")
+    if cid == "favicon":
+        return sol("\n".join([
+            '<link rel="icon" href="/favicon.ico" sizes="32x32">',
+            '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+            '<link rel="apple-touch-icon" href="/apple-touch-icon.png">']), "html",
+            ["Put your icon files (favicon.ico, favicon.svg, apple-touch-icon.png 180x180) in your site root."] + _HEAD_STEPS,
+            f"Reload the page — your icon should show in the browser tab. Then: {verify}")
+    if cid == "indexable":
+        return sol('<!-- Remove this line (or the word noindex) so search engines may index the page: -->\n'
+                   '<meta name="robots" content="noindex">\n'
+                   '<!-- Keep it only on pages that must stay hidden (admin, thank-you pages). -->', "html", [
+                       'Open the page file and find <meta name="robots" ...> in <head>.',
+                       "Delete the whole line, or remove just the word noindex from its content.",
+                       "Save and deploy."],
+                   f"View source and confirm noindex is gone. Then request indexing in Google Search Console (URL Inspection > Request Indexing). Also: {verify}")
+    if cid == "https":
+        return sol("# Your page is served over plain HTTP. Turn on HTTPS at your host, then force it.\n"
+                   "# Most hosts (Vercel, Netlify, Cloudflare, cPanel) do this in one click:\n"
+                   "#   1. Enable the free SSL/TLS certificate for your domain.\n"
+                   '#   2. Turn on "Force HTTPS" / redirect http -> https.\n'
+                   f"# Your URL should become: {page_url.replace('http:', 'https:', 1)}", "bash", [
+                       "Open your hosting control panel and enable the free SSL certificate (Let's Encrypt) for your domain.",
+                       'Turn on the "Force HTTPS" redirect so every http:// visit goes to https://.',
+                       "Update any hard-coded http:// links in your pages to https://."],
+                   f"Open {page_url.replace('http:', 'https:', 1)} — the browser should show a padlock with no warning. Then: {verify}")
+    return sol(check["fix"], "text", ["Open the page file.", "Apply the fix above.", "Save and deploy."])
+
+
+def attach_solutions(checks: list[dict], p: dict, url: str | None, target: str | None) -> list[dict]:
+    """Attach problem/solution/steps/verify (+ fix command) to failed checks."""
+    for check in checks:
+        if check["status"] != "fail":
+            continue
+        why, _impact, effort = FIX_HELP.get(
+            check["id"],
+            ("Fixing this helps search engines and AI assistants understand your page.", "medium", "manual"))
+        check["problem"] = f"{check['id']}: {check['detail']}"
+        check["why"] = why
+        check.update(solution_for(check, p, url, target))
+        if effort == "auto":
+            origin = "{0.scheme}://{0.netloc}".format(urlparse(url)) if url else "https://example.com"
+            folder = target if target and not re.match(r"https?://", target) else "./your-site-folder"
+            check["command"] = (
+                f"node scripts/fix.mjs {folder} --base {origin}          # dry-run: shows the plan, writes nothing\n"
+                f"node scripts/fix.mjs {folder} --base {origin} --write  # apply after you approve the plan")
+    return checks
+
+
+
 def _check(check_id: str, weight: int, passed: bool, detail: str, fix: str) -> dict:
     return {
         "id": check_id,
@@ -176,6 +337,7 @@ def audit_html(
     sitemap: str | None = None,
     llms_txt: str | None = None,
     url: str | None = None,
+    target: str | None = None,
 ) -> dict:
     """Run the core checks on one page. Same ids/weights as the Node edition."""
     p = parse_html(html)
@@ -238,6 +400,7 @@ def audit_html(
         checks.append(_check("https", 4, url.startswith("https://"), url,
                              "Serve the site over HTTPS."))
 
+    attach_solutions(checks, p, url, target)
     total = sum(c["weight"] for c in checks)
     got = sum(c["weight"] for c in checks if c["status"] == "pass")
     top_fixes = []
@@ -303,6 +466,30 @@ def load_target(target: str) -> dict:
     }
 
 
+def progress_bar(pct: int | None, width: int = 20) -> str:
+    """Visual percentage bar: ████████░░░░░░░░░░░░ 42%"""
+    if pct is None:
+        return "░" * width + "  —"
+    filled = max(0, min(width, round(pct / 100 * width)))
+    return "█" * filled + "░" * (width - filled) + f" {pct}%"
+
+
+def _solution_block(c: dict, indent: str = "   ") -> str:
+    if not c.get("solution"):
+        return ""
+    steps = "\n".join(f"{indent}{i}. {step}" for i, step in enumerate(c.get("steps", []), 1))
+    block = (f"\n{indent}- **Problem:** {c.get('problem', c['detail'])}"
+             f"\n{indent}- **Solution** — copy-paste this:\n\n```{c.get('solutionLang', 'text')}\n{c['solution']}\n```")
+    if steps:
+        block += f"\n{indent}- **Steps:**\n{steps}"
+    if c.get("command"):
+        block += (f"\n{indent}- **Or let Ranklume apply it** (dry-run first, approve, then --write):"
+                  f"\n\n```bash\n{c['command']}\n```")
+    if c.get("verify"):
+        block += f"\n{indent}- **Verify:** {c['verify']}"
+    return block
+
+
 def render_report(result: dict, target: str) -> str:
     rows = "\n".join(
         f"| {'✅' if c['status'] == 'pass' else '❌'} | {c['id']} | {c['detail']} |"
@@ -311,9 +498,10 @@ def render_report(result: dict, target: str) -> str:
     if result["topFixes"]:
         fixes = "\n".join(
             f"{i}. **{c['id']}** — {c['fix']}\n"
-            f"   - Why it matters: {c['why']}\n"
+            f"   - **Why:** {c['why']}\n"
             f"   - Impact: **{c['impact']}** · Effort: "
             f"**{'auto (Ranklume can fix it)' if c['effort'] == 'auto' else 'manual (needs your content)'}**"
+            + _solution_block(c)
             for i, c in enumerate(result["topFixes"], 1)
         )
         steps = "\n".join(
@@ -323,11 +511,28 @@ def render_report(result: dict, target: str) -> str:
     else:
         fixes = "Nothing to fix. 🎉"
         steps = "1. Nothing urgent — re-run Ranklume after your next content change to keep it that way."
+    failed = [c for c in result["checks"] if c["status"] == "fail"]
+    problem_solution = ""
+    if failed:
+        items = []
+        for c in failed:
+            block = _solution_block(c, indent="")
+            # Problem/Why are already in the heading lines below.
+            block = "\n".join(
+                line for line in block.split("\n")
+                if not line.startswith("- **Problem:**"))
+            items.append(
+                f"### ❌ {c['id']}\n\n"
+                f"- **Problem:** {c.get('problem', c['detail'])}\n"
+                f"- **Why:** {c.get('why', '')}{block}")
+        problem_solution = "## Problem → Solution (every failed check)\n\n" + "\n\n".join(items) + "\n\n"
     return (
         "# Ranklume SEO report\n\n"
         f"Target: `{target}`  \n**Score: {result['score']}/100**\n\n"
+        f"## Visual summary\n\n```text\nOverall score  {progress_bar(result['score'])}\n```\n\n"
         f"| | Check | Detail |\n|---|---|---|\n{rows}\n\n"
         f"## Top fixes\n{fixes}\n\n"
+        f"{problem_solution}"
         f"## Your next 3 steps\n{steps}\n\n"
         "_Generated by Ranklume (Python edition). A score is a checklist result, not a ranking guarantee._\n"
     )
@@ -353,6 +558,7 @@ def main(argv: list[str] | None = None) -> int:
         sitemap=data["sitemap"],
         llms_txt=data["llms_txt"],
         url=url,
+        target=args.target,
     )
     if args.json:
         print(json.dumps({"target": args.target, **result}, indent=2, ensure_ascii=False))
