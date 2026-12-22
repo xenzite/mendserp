@@ -16,7 +16,7 @@ test('bad site scores low with top fixes',async()=>{
   const d=await loadTarget(join(root,'test/fixtures/bad-site'));
   const r=auditHtml(d.html,d); assert.ok(r.score<40,r.score);
   assert.ok(r.topFixes.some(c=>c.id==='meta-description'));
-  assert.match(renderReport(r,'bad'),/বাংলা/);
+  assert.match(renderReport(r,'bad'),/Top fixes/);
 });
 test('fix dry-run writes nothing, --write improves score and is idempotent',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'ranklume-'));

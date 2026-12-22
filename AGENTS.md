@@ -5,7 +5,7 @@ Ranklume is a universal SEO audit-and-fix toolkit. It works with any AI coding a
 ## How to use it
 
 1. Read the matching skill first: `skills/seo-quick/SKILL.md` (audit), `skills/seo-fix/SKILL.md` (apply fixes), `skills/seo-schema/SKILL.md` (structured data), `skills/seo-geo/SKILL.md` (AI-search readiness).
-2. Audit: `node scripts/audit.mjs <url|file|dir>` — add `--json` for structured output, `--out report.md` to save. Explain the score and top fixes in plain language; offer the Bangla summary when the user prefers Bangla.
+2. Audit: `node scripts/audit.mjs <url|file|dir>` — add `--json` for structured output, `--out report.md` to save. Explain the score and top fixes in plain language.
 3. Fix: always dry-run first — `node scripts/fix.mjs <dir> --base <site-url>` — and show the plan. Only with the user's approval re-run with `--write`, on a branch, and show the diff. Never auto-merge.
 4. Re-run the audit after fixing to prove the score improved.
 

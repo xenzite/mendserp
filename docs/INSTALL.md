@@ -15,7 +15,7 @@ Then use it with your tool of choice — every route runs the same `scripts/audi
 node scripts/audit.mjs https://example.com        # live page
 node scripts/audit.mjs ./my-site                  # site folder
 node scripts/audit.mjs ./my-site --json           # structured output for an agent
-node scripts/audit.mjs ./my-site --out report.md  # save the English + Bangla report
+node scripts/audit.mjs ./my-site --out report.md  # save the plain-English report (add --lang bn for an optional Bangla summary)
 
 node scripts/fix.mjs ./my-site --base https://example.com          # dry-run plan, writes nothing
 node scripts/fix.mjs ./my-site --base https://example.com --write  # apply safe fixes

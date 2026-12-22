@@ -17,7 +17,7 @@ Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
 - **GEO / AEO ready.** Checks AI-search readiness (`llms.txt`, crawler access in `robots.txt`, Schema.org structured data, answer-ready headings) alongside classic SEO, so AI assistants can find and cite your pages.
 - **Safe by default.** Dry-run first, diff shown for approval, never auto-merged, never overwrites your existing files.
 - **Honest by design.** It never invents meta descriptions, ratings or reviews, and it never promises rankings — items that need real content are marked `MANUAL`.
-- **Plain-language reports.** English + Bangla, so a site owner who has never heard of SEO still knows exactly what to do next.
+- **Plain-language reports.** Plain English, so a site owner who has never heard of SEO still knows exactly what to do next.
 
 ## Quick start
 
@@ -50,7 +50,7 @@ Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/r
 | `llms.txt` generator | Creates an `llms.txt` so AI assistants can discover and cite your content |
 | GEO / AEO optimization | AI-search readiness checks: `llms.txt`, AI crawler access, structured data, answer-ready structure |
 | Schema.org | Validates JSON-LD structured data; the `seo-schema` skill guides adding it honestly |
-| Reports | Plain-language English + Bangla Markdown report, or `--json` for agents and scripts |
+| Reports | Plain-language English Markdown report, or `--json` for agents and scripts |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
 See a real generated example: [examples/demo-report.md](examples/demo-report.md).
@@ -70,7 +70,7 @@ See a real generated example: [examples/demo-report.md](examples/demo-report.md)
 - **Indie makers and hobby developers** shipping a site and wanting the SEO basics done right in minutes.
 - **AI-agent users** who want their Claude Code / Codex / Cursor session to fix SEO, not just describe it.
 - **Small businesses and local sites** that need canonical, Open Graph, sitemap and `robots.txt` without hiring an agency.
-- **Bangla-speaking site owners** who want the report in Bangla, not SEO jargon.
+- **Non-technical site owners** who want plain English, not SEO jargon.
 - **Pre-launch checks** in a script or CI step via `--json` output.
 
 ## FAQ
@@ -90,8 +90,8 @@ Only deterministic, safe things: viewport, canonical, Open Graph/Twitter tags bu
 **What is `llms.txt`, and why generate one?**
 `llms.txt` is a plain-text file that helps AI assistants discover and cite your site's key pages — part of GEO/AEO (AI-search) readiness, alongside crawler access in `robots.txt` and Schema.org structured data.
 
-**Is there a Bangla report?**
-Yes. Every report includes a plain-language Bangla summary next to the English one.
+**What language is the report in?**
+Plain English by default; add `--lang bn` for an optional Bangla summary section.
 
 ## Safety rules
 
@@ -109,7 +109,7 @@ npm run demo # regenerate examples/demo-report.md
 
 ## Author
 
-Built by **Manjorul Islam Rifat** ([@xenzite](https://github.com/xenzite)) — a hobby developer from Bangladesh who builds small tools that finish the job, not just describe it.
+Built by **Manjorul Islam Rifat** ([@xenzite](https://github.com/xenzite)) — a hobby developer who builds small tools that finish the job, not just describe it.
 
 ## License
 
