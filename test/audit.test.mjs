@@ -135,3 +135,60 @@ test('top fixes explain why, impact, effort + next 3 steps',async()=>{
   const good=auditHtml('<html lang="en"><head><title>A perfectly fine page title</title></head><body><h1>Hi</h1></body></html>',{});
   assert.match(renderReport(good,'x'),/Your next 3 steps/);
 });
+
+import { blockedCrawlers, validHreflang, rankingReadiness, engineReadiness } from '../scripts/lib/seo.mjs';
+
+test('v0.3 checks: weight, blocking, hreflang, favicon sizes, schema types, words, links',()=>{
+  const words=Array(320).fill('bread').join(' ');
+  const html=`<html lang="en"><head><title>A perfectly fine page title</title>
+  <script src="/app.js"></script><script src="/ok.js" defer></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite"},{"@type":"Organization"}]}</script>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="alternate" hreflang="en-us" href="https://example.com/">
+  <link rel="alternate" hreflang="english!" href="https://example.com/bad">
+  </head><body><h1>Hi</h1><p>${words}</p><a href="/about">About</a> <a href="https://www.w3.org/">W3C</a></body></html>`;
+  const r=auditHtml(html,{url:'https://example.com/'});
+  const byId=id=>r.checks.find(c=>c.id===id);
+  assert.equal(byId('page-weight').status,'pass'); assert.match(byId('page-weight').detail,/KB HTML/);
+  assert.equal(byId('render-blocking').status,'fail'); assert.match(byId('render-blocking').detail,/1 render-blocking/);
+  assert.equal(byId('hreflang').status,'fail');
+  assert.equal(byId('favicon-sizes').status,'fail');
+  assert.equal(byId('schema-types').status,'pass'); assert.match(byId('schema-types').detail,/WebSite, Organization/);
+  assert.equal(byId('word-count').status,'pass');
+  assert.equal(byId('internal-links').status,'pass'); assert.match(byId('internal-links').detail,/1 internal \/ 1 external/);
+  assert.equal(byId('external-links').status,'pass');
+  const thin=auditHtml('<html><body><h1>Hi</h1><p>Too thin.</p></body></html>',{});
+  assert.equal(thin.checks.find(c=>c.id==='word-count').status,'fail');
+  assert.equal(thin.checks.find(c=>c.id==='internal-links').status,'fail');
+  assert.equal(validHreflang('x-default'),true); assert.equal(validHreflang('zh-cn'),true); assert.equal(validHreflang('english!'),false);
+});
+
+test('robots.txt crawler blocking: search fail, AI choice noted',()=>{
+  assert.deepEqual(blockedCrawlers('User-agent: *\nAllow: /\n'),{search:[],ai:[],all:[]});
+  const b=blockedCrawlers('User-agent: Googlebot\nDisallow: /\n\nUser-agent: GPTBot\nUser-agent: PerplexityBot\nDisallow: /\n\nUser-agent: Bingbot\nDisallow: /admin/\n');
+  assert.deepEqual(b.search,['googlebot']); assert.deepEqual(b.ai,['gptbot','perplexitybot']);
+  const r=auditHtml('<html><body><h1>x</h1></body></html>',{robotsTxt:'User-agent: *\nDisallow: /\n'});
+  assert.equal(r.checks.find(c=>c.id==='robots-crawlers').status,'fail');
+  const aiOnly=auditHtml('<html><body><h1>x</h1></body></html>',{robotsTxt:'User-agent: CCBot\nDisallow: /\n'});
+  const c=aiOnly.checks.find(x=>x.id==='robots-crawlers');
+  assert.equal(c.status,'pass'); assert.match(c.detail,/AI crawlers blocked by your choice: ccbot/);
+});
+
+test('ranking readiness + per-engine readiness in reports',async()=>{
+  const r=await auditSite(join(root,'test/fixtures/good-site'),{base:'https://example.com'});
+  assert.deepEqual(Object.keys(r.readiness),['Technical','Content','Authority','AI-search']);
+  assert.ok(Object.values(r.readiness).every(v=>v===100),JSON.stringify(r.readiness));
+  assert.match(Object.keys(r.engines).join(' '),/Google/);
+  assert.match(Object.keys(r.engines).join(' '),/Bing family.*Yahoo, DuckDuckGo, Ecosia/);
+  assert.match(Object.keys(r.engines).join(' '),/Yandex/);
+  assert.match(Object.keys(r.engines).join(' '),/Baidu/);
+  assert.match(Object.keys(r.engines).join(' '),/AI answers.*ChatGPT, Perplexity, Gemini, Copilot/);
+  const md=renderReport(r,'good');
+  assert.match(md,/## Ranking readiness/); assert.match(md,/Per-engine readiness/);
+  assert.match(md,/no score guarantees a top position/i);
+  const html=renderHtmlReport(r,'good');
+  assert.match(html,/Ranking readiness/); assert.match(html,/Per-engine readiness/);
+  const bad=auditHtml('<html><body><h1>x</h1></body></html>',{});
+  assert.ok(rankingReadiness(bad.checks).Content<100);
+  assert.ok(engineReadiness(bad.checks).Google<100);
+});

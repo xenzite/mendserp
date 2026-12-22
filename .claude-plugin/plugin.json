@@ -18,10 +18,14 @@
     "aeo",
     "schema",
     "sitemap",
-    "llms-txt"
+    "llms-txt",
+    "ranking",
+    "google-search-console",
+    "bing-webmaster",
+    "indexnow"
   ],
   "license": "MIT",
   "name": "ranklume",
   "repository": "https://github.com/xenzite/ranklume",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

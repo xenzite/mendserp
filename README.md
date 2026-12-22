@@ -14,6 +14,7 @@ Zero setup. Zero API keys. Zero dependencies. Node ≥ 20.
 
 - **Audit → auto-fix → verify.** Not another report-only SEO checker: Ranklume applies the safe fixes and re-audits to prove they worked.
 - **Works with any AI agent.** One toolkit for Claude Code, Codex, Cursor, Gemini CLI, Copilot and Windsurf — or no AI at all, as a plain CLI.
+- **Every engine, not just Google.** Per-engine readiness for Google, Bing/Yahoo/DuckDuckGo/Ecosia, Yandex, Baidu and AI answers, a robots.txt crawler-blocking check (Googlebot, Bingbot, YandexBot, Baiduspider, GPTBot, PerplexityBot, CCBot...), and a step-by-step [ranking playbook](docs/RANKING-PLAYBOOK.md) with submission tables for Search Console, Bing Webmaster, Yandex Webmaster and Baidu Ziyuan.
 - **GEO / AEO ready.** Checks AI-search readiness (`llms.txt`, crawler access in `robots.txt`, Schema.org structured data, answer-ready headings) alongside classic SEO, so AI assistants can find and cite your pages.
 - **Safe by default.** Dry-run first, diff shown for approval, never auto-merged, never overwrites your existing files.
 - **Honest by design.** It never invents meta descriptions, ratings or reviews, and it never promises rankings — items that need real content are marked `MANUAL`.
@@ -39,19 +40,21 @@ node scripts/fix.mjs ./my-site --base https://example.com --write
 
 ## Install in your AI tool
 
-Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/rules/`, `.github/muse-instructions.md`, `.windsurf/rules/`, plus the Claude Code plugin in `.claude-plugin/`), all pointing at the same skills: `seo-quick`, `seo-fix`, `seo-schema`, `seo-geo`. See **[docs/INSTALL.md](docs/INSTALL.md)** for per-tool setup, then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
+Each tool gets its native instruction file (`AGENTS.md`, `GEMINI.md`, `.cursor/rules/`, `.github/muse-instructions.md`, `.windsurf/rules/`, plus the Claude Code plugin in `.claude-plugin/`), all pointing at the same skills: `seo-quick`, `seo-fix`, `seo-schema`, `seo-geo`, `seo-rank`. See **[docs/INSTALL.md](docs/INSTALL.md)** for per-tool setup, then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
 
 ## Features
 
 | Area | What Ranklume does |
 | --- | --- |
-| SEO audit | 20+ checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon, indexability, HTTPS |
+| SEO audit | 30 checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity, schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
 | Auto-fix | Deterministic fixes applied for you: viewport, canonical, Open Graph/Twitter tags from your existing title and description, `lang` — dry-run plan first, `--write` to apply |
 | `robots.txt` / `sitemap.xml` | Generates both when missing; never overwrites existing ones |
 | `llms.txt` generator | Creates an `llms.txt` so AI assistants can discover and cite your content |
 | GEO / AEO optimization | AI-search readiness checks: `llms.txt`, AI crawler access, structured data, answer-ready structure |
 | Schema.org | Validates JSON-LD; fix mode writes a `suggested-schema.json` WebSite/Organization skeleton from your existing site name for review — never injected automatically |
+| Ranking readiness | Every report groups scores into **Technical / Content / Authority / AI-search** plus **per-engine readiness** for Google, the Bing family (Bing, Yahoo, DuckDuckGo, Ecosia), Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) |
+| Ranking playbook | [docs/RANKING-PLAYBOOK.md](docs/RANKING-PLAYBOOK.md) + `seo-rank` skill: keyword intent, E-E-A-T, Core Web Vitals, per-engine submission (Search Console, Bing Webmaster, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt crawler choices, hreflang, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan |
 | Reports | Plain-language Markdown or self-contained HTML report (`--html`), each fix with why-it-matters + impact + effort and a **Your next 3 steps** section; `--json` for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |

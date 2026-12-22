@@ -53,6 +53,15 @@ Clone the repo into your project; Windsurf reads `.windsurf/rules/ranklume.md`, 
 
 Copy [examples/github-action.yml](../examples/github-action.yml) into your repository as `.github/workflows/seo-audit.yml`, set `SITE_DIR`, `BASE_URL` and `MIN_SCORE`, and every push gets an SEO audit with Markdown/HTML/JSON reports uploaded as artifacts.
 
+## Ranking on every engine
+
+After installing, ask your agent to use the `seo-rank` skill, or read
+[docs/RANKING-PLAYBOOK.md](RANKING-PLAYBOOK.md) yourself: per-engine
+submission (Google Search Console, Bing Webmaster for Bing/Yahoo/
+DuckDuckGo/Ecosia, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt
+crawler choices, and a 30-60-90 day plan. The audit report shows
+per-engine readiness scores. No tool can guarantee a top position.
+
 ## Safety, everywhere
 
 - Fixes are **dry-run by default**; `--write` only after you approve the plan. Agents are instructed never to auto-merge.

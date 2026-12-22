@@ -15,7 +15,18 @@ export function parseHtml(html){
   const anchors=[...html.matchAll(/<a\b[^>]*>/gi)].map(m=>attr(m[0],'href')).filter(Boolean);
   const schemas=[...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
   let schemaValid=false, schemaTypes=[];
-  for(const s of schemas){try{const j=JSON.parse(s);schemaValid=true;const arr=Array.isArray(j)?j:[j];schemaTypes.push(...arr.map(x=>x['@type']).filter(Boolean));}catch{}}
+  const collectTypes=x=>{if(!x||typeof x!=='object')return;if(x['@type'])schemaTypes.push(...[].concat(x['@type']));for(const v of Object.values(x))if(v&&typeof v==='object')collectTypes(v);};
+  for(const s of schemas){try{collectTypes(JSON.parse(s));schemaValid=true;}catch{}}
+  schemaTypes=[...new Set(schemaTypes)];
+  const head=(html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)||[])[1]||'';
+  const renderBlocking=[...head.matchAll(/<script\b[^>]*>/gi)].map(m=>m[0])
+    .filter(t=>!/application\/ld\+json/i.test(t)&&!/\b(async|defer)\b/i.test(t)&&!/type\s*=\s*["']module["']/i.test(t)).length;
+  const hreflangs=links.filter(t=>(attr(t,'rel')||'').toLowerCase().includes('alternate')&&attr(t,'hreflang'))
+    .map(t=>({lang:attr(t,'hreflang'),href:attr(t,'href')}));
+  const faviconSizes=links.some(t=>{const rel=(attr(t,'rel')||'').toLowerCase();
+    return rel.includes('apple-touch-icon')||(rel.includes('icon')&&(attr(t,'sizes')||/svg/i.test(attr(t,'type')||'')||/\.svg(\?|$)/i.test(attr(t,'href')||'')));});
+  const bodyText=decode(html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' '));
+  const wordCount=bodyText?bodyText.split(/\s+/).filter(Boolean).length:0;
   return {
     title:get(/<title[^>]*>([\s\S]*?)<\/title>/i),
     description:metaBy('name','description'),
@@ -35,7 +46,9 @@ export function parseHtml(html){
     imagesNoDimensions:imgs.filter(t=>!attr(t,'width')||!attr(t,'height')).length,
     anchors,
     schemaCount:schemas.length, schemaValid, schemaTypes,
-    textLength:decode(html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ')).length,
+    htmlBytes:new TextEncoder().encode(html).length,
+    renderBlocking, hreflangs, faviconSizes, wordCount,
+    textLength:bodyText.length,
   };
 }
 
@@ -66,6 +79,15 @@ export const FIX_HELP={
   'broken-internal-links':{why:'Broken links waste crawl budget, frustrate visitors, and signal a neglected site.',impact:'high',effort:'manual'},
   'duplicate-titles':{why:'Identical titles make your own pages compete with each other and confuse search engines.',impact:'high',effort:'manual'},
   'duplicate-descriptions':{why:'Identical descriptions waste your search-result ad copy on every page but one.',impact:'medium',effort:'manual'},
+  'page-weight':{why:'Heavy HTML slows first paint, especially on mobile networks; speed is a ranking and conversion factor everywhere.',impact:'medium',effort:'manual'},
+  'render-blocking':{why:'Scripts in the head without async/defer freeze rendering until they download and run, hurting Core Web Vitals.',impact:'high',effort:'manual'},
+  'hreflang':{why:'hreflang tells Google, Yandex and Baidu which language/region version to show; wrong codes send visitors to the wrong version.',impact:'medium',effort:'manual'},
+  'favicon-sizes':{why:'Declared favicon sizes (or SVG/apple-touch-icon) keep your icon crisp in tabs, bookmarks, home screens and search results.',impact:'low',effort:'manual'},
+  'schema-types':{why:'Named Schema.org types (Article, Product, LocalBusiness...) unlock rich results and help AI assistants classify and cite you.',impact:'high',effort:'manual'},
+  'word-count':{why:'Very thin pages rarely satisfy search intent; depth that answers the query fully is what earns rankings and AI citations.',impact:'high',effort:'manual'},
+  'internal-links':{why:'Internal links spread authority, help crawlers discover pages, and guide visitors to your important content.',impact:'high',effort:'manual'},
+  'external-links':{why:'Linking to credible sources supports your claims (E-E-A-T) and helps engines place your page in its topic neighbourhood.',impact:'low',effort:'manual'},
+  'robots-crawlers':{why:'If robots.txt blocks Googlebot, Bingbot, YandexBot or Baiduspider, that engine cannot index you at all — no ranking is possible there.',impact:'high',effort:'manual'},
 };
 export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps search engines and AI assistants understand your page.',impact:'medium',effort:'manual'})});
 export const nextSteps=result=>result.topFixes.slice(0,3).map((c,i)=>
@@ -102,6 +124,31 @@ export function brokenInternalLinks(anchors,pagePath,fileSet){
   return [...new Set(broken)];
 }
 
+export const SEARCH_CRAWLERS=['*','googlebot','bingbot','yandexbot','baiduspider','duckduckbot'];
+export const AI_CRAWLERS=['gptbot','oai-searchbot','chatgpt-user','perplexitybot','claudebot','ccbot','google-extended','bytespider','amazonbot'];
+// Which major crawlers does robots.txt fully block (Disallow: /)?
+export function blockedCrawlers(robotsTxt){
+  if(!robotsTxt)return{search:[],ai:[]};
+  const groups=[];let agents=[],rules=[];
+  const flush=()=>{if(agents.length)groups.push({agents,rules});agents=[];rules=[];};
+  for(const raw of robotsTxt.split(/\r?\n/)){
+    const line=raw.split('#')[0].trim();if(!line)continue;
+    const m=line.match(/^([a-z-]+)\s*:\s*(.*)$/i);if(!m)continue;
+    const key=m[1].toLowerCase(),val=m[2].trim();
+    if(key==='user-agent'){if(rules.length)flush();agents.push(val.toLowerCase());}
+    else if(key==='disallow'||key==='allow')rules.push({key,val});
+  }
+  flush();
+  const blocked=[];
+  for(const g of groups){
+    const fullBlock=g.rules.some(r=>r.key==='disallow'&&r.val==='/')&&!g.rules.some(r=>r.key==='allow'&&r.val==='/');
+    if(fullBlock)blocked.push(...g.agents);
+  }
+  const uniq=[...new Set(blocked)];
+  return{search:uniq.filter(a=>SEARCH_CRAWLERS.includes(a)),ai:uniq.filter(a=>AI_CRAWLERS.includes(a)),all:uniq};
+}
+export const validHreflang=l=>l==='x-default'||/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(l||'');
+
 export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null}={}){
   const p=parseHtml(html); const checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
@@ -129,13 +176,42 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   checks.push(C('favicon',2,p.favicon,p.favicon?'present':'missing','Add a favicon.'));
   checks.push(C('indexable',4,!/noindex/i.test(p.robotsMeta||''),p.robotsMeta||'indexable','Remove noindex if this page should rank.'));
   if(url)checks.push(C('https',4,url.startsWith('https://'),url,'Serve the site over HTTPS.'));
+  const kb=p.htmlBytes/1024;
+  checks.push(C('page-weight',3,kb<=100,`${kb.toFixed(1)} KB HTML (aim <= 100 KB; images/scripts not counted)`,'Trim inline HTML/CSS/JS, lazy-load below-the-fold content, and compress responses (gzip/brotli).'));
+  checks.push(C('render-blocking',3,p.renderBlocking===0,`${p.renderBlocking} render-blocking script(s) in <head>`,'Add defer/async to head scripts, use type="module", or move them to the end of <body>.'));
+  const badHreflang=p.hreflangs.filter(h=>!validHreflang(h.lang)||!h.href);
+  checks.push(C('hreflang',3,badHreflang.length===0,
+    p.hreflangs.length?`${p.hreflangs.map(h=>h.lang).join(', ')}${badHreflang.length?` (invalid: ${badHreflang.map(h=>h.lang).join(', ')})`:''}`:'none (fine for a single-language site; add for multilingual targeting)',
+    'Use valid hreflang codes (en, en-us, bn, x-default) with absolute URLs, and make every version link back to the others.'));
+  checks.push(C('favicon-sizes',2,p.faviconSizes,p.faviconSizes?'sizes/SVG/apple-touch-icon declared':'no favicon sizes declared','Add favicon sizes (e.g. 32x32, 180x180 apple-touch-icon) or an SVG favicon.'));
+  checks.push(C('schema-types',3,p.schemaValid&&p.schemaTypes.length>0,
+    p.schemaTypes.length?`types: ${p.schemaTypes.join(', ')}`:'no Schema.org types detected',
+    'Add Schema.org JSON-LD with a specific @type for this page (Article, Product, LocalBusiness, FAQPage...).'));
+  checks.push(C('word-count',5,p.wordCount>=300,`${p.wordCount} words (thin-content warning below 300)`,'Expand the page until it fully answers the search intent — depth beats keyword repetition.'));
+  const origin=(()=>{try{return url?new URL(url).origin:null;}catch{return null;}})();
+  let internal=0,external=0;
+  for(const href of p.anchors){
+    if(/^(mailto:|tel:|javascript:|data:|#)/i.test(href))continue;
+    if(/^https?:\/\//i.test(href)||href.startsWith('//')){
+      let same=false;try{same=!!origin&&new URL(href.startsWith('//')?'https:'+href:href).origin===origin;}catch{}
+      if(same)internal++;else external++;
+    }else internal++;
+  }
+  checks.push(C('internal-links',4,internal>=1,`${internal} internal / ${external} external links`,'Link to related pages on your own site with descriptive anchor text.'));
+  checks.push(C('external-links',2,external>=1,`${external} external / ${internal} internal links`,'Cite credible external sources where you make claims.'));
+  const blocked=blockedCrawlers(robotsTxt);
+  checks.push(C('robots-crawlers',5,blocked.search.length===0,
+    robotsTxt==null?'no robots.txt — nothing blocked':
+    blocked.search.length?`BLOCKED search crawlers: ${blocked.search.join(', ')}${blocked.ai.length?`; AI crawlers blocked: ${blocked.ai.join(', ')}`:''}`:
+    `no major search crawler blocked${blocked.ai.length?`; AI crawlers blocked by your choice: ${blocked.ai.join(', ')}`:''}`,
+    'Remove Disallow: / for Googlebot/Bingbot/YandexBot/Baiduspider in robots.txt. Blocking AI crawlers (GPTBot, PerplexityBot, CCBot) is your choice — allow them if you want AI-answer visibility.'));
   let broken=[];
   if(fileSet&&pagePath!=null){
     broken=brokenInternalLinks(p.anchors,pagePath,fileSet);
     checks.push(C('broken-internal-links',6,broken.length===0,broken.length?broken.join(', '):'all internal links resolve','Fix or remove internal links that point to pages that do not exist.'));
   }
   const total=checks.reduce((a,c)=>a+c.weight,0), got=checks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
-  return {score:Math.round(got/total*100),parsed:p,checks,brokenLinks:broken,
+  return {score:Math.round(got/total*100),parsed:p,checks,brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
 }
 
@@ -152,6 +228,31 @@ async function listAllFiles(dir){
   } return out;
 }
 const posixRel=(dir,f)=>relative(dir,f).split(sep).join('/');
+
+export const READINESS_GROUPS={
+  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','favicon','favicon-sizes'],
+  Content:['title','title-length','meta-description','meta-description-length','h1','heading-order','image-alt','image-dimensions','word-count','internal-links','duplicate-titles','duplicate-descriptions'],
+  Authority:['external-links','open-graph','twitter-card'],
+  'AI-search':['llms-txt','schema','schema-types'],
+};
+export const ENGINE_GROUPS={
+  Google:['indexable','robots-txt','robots-crawlers','sitemap','canonical','viewport','https','schema','page-weight','render-blocking'],
+  'Bing family (Bing, Yahoo, DuckDuckGo, Ecosia)':['indexable','robots-txt','robots-crawlers','sitemap','canonical','title','meta-description'],
+  Yandex:['indexable','robots-txt','robots-crawlers','sitemap','canonical','lang','hreflang'],
+  Baidu:['indexable','robots-txt','robots-crawlers','sitemap','title','meta-description','lang','hreflang'],
+  'AI answers (ChatGPT, Perplexity, Gemini, Copilot)':['llms-txt','schema','schema-types','heading-order','word-count','robots-crawlers'],
+};
+function groupScores(checks,groups){
+  const out={};
+  for(const [name,ids] of Object.entries(groups)){
+    const rel=checks.filter(c=>ids.includes(c.id));
+    const total=rel.reduce((a,c)=>a+c.weight,0),got=rel.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
+    out[name]=total?Math.round(got/total*100):null;
+  }
+  return out;
+}
+export const rankingReadiness=checks=>groupScores(checks,READINESS_GROUPS);
+export const engineReadiness=checks=>groupScores(checks,ENGINE_GROUPS);
 
 // Multi-page audit of a site folder. Cap: first 100 HTML pages.
 export async function auditSite(dir,{base=null,cap=100}={}){
@@ -201,17 +302,25 @@ export async function auditSite(dir,{base=null,cap=100}={}){
   const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
+  const allChecks=[...pages.flatMap(pg=>pg.checks),...siteChecks];
   return {site:true,score,pageCount:pages.length,totalPages:allPages.length,capped:allPages.length>cap,
+    readiness:rankingReadiness(allChecks),engines:engineReadiness(allChecks),
     pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks,topFixes,
     checks:siteChecks};
 }
 
-const BN={title:'টাইটেল','title-length':'টাইটেলের দৈর্ঘ্য','meta-description':'মেটা ডেসক্রিপশন','meta-description-length':'মেটা ডেসক্রিপশনের দৈর্ঘ্য',canonical:'ক্যানোনিকাল লিংক','canonical-match':'ক্যানোনিকাল মিল',viewport:'মোবাইল ভিউপোর্ট',lang:'ভাষা (lang)','open-graph':'সোশ্যাল শেয়ার (Open Graph)','twitter-card':'Twitter কার্ড',h1:'প্রধান হেডিং (H1)','heading-order':'হেডিংয়ের ক্রম','image-alt':'ছবির alt টেক্সট','image-dimensions':'ছবির width/height',schema:'Schema ডেটা','robots-txt':'robots.txt',sitemap:'sitemap.xml','llms-txt':'llms.txt (AI সার্চ)',favicon:'ফেভিকন',indexable:'সার্চে দেখানো যাবে কিনা',https:'HTTPS','broken-internal-links':'ভাঙা ভেতরের লিংক','duplicate-titles':'একই টাইটেল বারবার','duplicate-descriptions':'একই ডেসক্রিপশন বারবার'};
+const BN={title:'টাইটেল','title-length':'টাইটেলের দৈর্ঘ্য','meta-description':'মেটা ডেসক্রিপশন','meta-description-length':'মেটা ডেসক্রিপশনের দৈর্ঘ্য',canonical:'ক্যানোনিকাল লিংক','canonical-match':'ক্যানোনিকাল মিল',viewport:'মোবাইল ভিউপোর্ট',lang:'ভাষা (lang)','open-graph':'সোশ্যাল শেয়ার (Open Graph)','twitter-card':'Twitter কার্ড',h1:'প্রধান হেডিং (H1)','heading-order':'হেডিংয়ের ক্রম','image-alt':'ছবির alt টেক্সট','image-dimensions':'ছবির width/height',schema:'Schema ডেটা','robots-txt':'robots.txt',sitemap:'sitemap.xml','llms-txt':'llms.txt (AI সার্চ)',favicon:'ফেভিকন',indexable:'সার্চে দেখানো যাবে কিনা',https:'HTTPS','broken-internal-links':'ভাঙা ভেতরের লিংক','duplicate-titles':'একই টাইটেল বারবার','duplicate-descriptions':'একই ডেসক্রিপশন বারবার','page-weight':'পেজের ওজন','render-blocking':'রেন্ডার-ব্লকিং স্ক্রিপ্ট',hreflang:'hreflang ভাষা টার্গেটিং','favicon-sizes':'ফেভিকনের সাইজ','schema-types':'Schema টাইপ','word-count':'শব্দ সংখ্যা (পাতলা কনটেন্ট)','internal-links':'ভেতরের লিংক','external-links':'বাইরের লিংক','robots-crawlers':'robots.txt-এ ক্রলার ব্লক'};
 
 
 function renderFixes(result){
   if(!result.topFixes.length)return 'Nothing to fix. 🎉';
   return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - Why it matters: ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}**`).join('\n');
+}
+function renderReadiness(result){
+  if(!result.readiness)return '';
+  const rows=Object.entries(result.readiness).map(([k,v])=>`| ${k} | ${v==null?'—':v+'/100'} |`).join('\n');
+  const engines=result.engines?`\n### Per-engine readiness\n\n| Engine | Readiness |\n|---|---|\n${Object.entries(result.engines).map(([k,v])=>`| ${k} | ${v==null?'—':v+'/100'} |`).join('\n')}\n`:'';
+  return `## Ranking readiness\n\n| Area | Score |\n|---|---|\n${rows}\n${engines}\n_On-page signals only: real authority comes from earned links, reviews and content quality — see docs/RANKING-PLAYBOOK.md. No score guarantees a top position on any engine._\n\n`;
 }
 function renderNextSteps(result){
   if(!result.topFixes.length)return '## Your next 3 steps\n1. Nothing urgent — re-run Ranklume after your next content change to keep it that way.\n';
@@ -224,12 +333,12 @@ export function renderReport(result,target,lang='en'){
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
@@ -270,6 +379,11 @@ footer{color:#6b7280;font-size:14px}
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
 <div><h1>Ranklume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p></div></div>
 <div class="card">${body}
+<h2>Ranking readiness</h2>
+<table><thead><tr><th>Area</th><th>Score</th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'/100'}</strong></td></tr>`).join('')}</tbody></table>
+<h2>Per-engine readiness</h2>
+<table><thead><tr><th>Engine</th><th>Readiness</th></tr></thead><tbody>${Object.entries(result.engines||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'/100'}</strong></td></tr>`).join('')}</tbody></table>
+<p class="muted">On-page signals only — no score guarantees a top position on any engine.</p>
 <h2>Top fixes</h2><ol>${fixes}</ol><h2>Your next 3 steps</h2><ol>${steps}</ol></div>
 <footer>Generated by Ranklume. A score is a checklist result, not a ranking guarantee.</footer>
 </main></body></html>

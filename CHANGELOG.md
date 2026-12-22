@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — unreleased
+- Ranking playbook (`docs/RANKING-PLAYBOOK.md`) + `seo-rank` skill: everything needed to compete on Google, Bing, Yahoo, DuckDuckGo, Brave, Ecosia, Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) — keyword intent, title/meta, E-E-A-T, internal linking, image SEO, Core Web Vitals, mobile, per-engine submission/verification table (Search Console, Bing Webmaster incl. Yahoo/DuckDuckGo/Ecosia, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt rules per crawler, hreflang targeting, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan, black-hat warnings. No ranking guarantees anywhere.
+- New audit checks: page weight (HTML KB), render-blocking scripts in head, hreflang presence/validity, favicon sizes, structured-data type detection, thin-content word count (<300), internal/external link counts, and robots.txt blocking of major crawlers (search crawlers fail; AI-crawler blocks reported as the owner's choice).
+- Reports add a Ranking readiness section (Technical / Content / Authority / AI-search) and per-engine readiness scores, in Markdown and HTML.
+
 ## 0.2.0 — unreleased
 - Multi-page site audit: folder targets audit every `.html` page (cap 100) with per-page scores, one site score, duplicate title/description detection and broken internal link checks.
 - New checks: title/meta length ranges, heading order, image width/height, canonical self-reference match.

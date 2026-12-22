@@ -1,13 +1,13 @@
 # Ranklume SEO report
 
 Target: `test/fixtures/bad-site`  
-**Site score: 36/100** across 1 page
+**Site score: 41/100** across 1 page
 
 ## Pages
 
 | Score | Page | Top issues |
 |---|---|---|
-| 25 | `index.html` | meta-description, schema, open-graph |
+| 30 | `index.html` | meta-description, schema, open-graph |
 
 ## Site-wide checks
 
@@ -45,9 +45,30 @@ Target: `test/fixtures/bad-site`
 9. **llms-txt** — Add llms.txt so AI search can understand the site.
    - Why it matters: llms.txt helps AI assistants discover and cite your key pages — the AI-search equivalent of a sitemap.
    - Impact: **medium** · Effort: **auto (Ranklume can fix it)**
-10. **meta-description-length** — Keep the meta description between 50 and 160 characters.
-   - Why it matters: Descriptions outside the sweet spot get truncated or ignored, wasting your chance to sell the click.
-   - Impact: **medium** · Effort: **manual (needs your content)**
+10. **word-count** — Expand the page until it fully answers the search intent — depth beats keyword repetition.
+   - Why it matters: Very thin pages rarely satisfy search intent; depth that answers the query fully is what earns rankings and AI citations.
+   - Impact: **high** · Effort: **manual (needs your content)**
+
+## Ranking readiness
+
+| Area | Score |
+|---|---|
+| Technical | 50/100 |
+| Content | 41/100 |
+| Authority | 0/100 |
+| AI-search | 0/100 |
+
+### Per-engine readiness
+
+| Engine | Readiness |
+|---|---|
+| Google | 33/100 |
+| Bing family (Bing, Yahoo, DuckDuckGo, Ecosia) | 40/100 |
+| Yandex | 36/100 |
+| Baidu | 47/100 |
+| AI answers (ChatGPT, Perplexity, Gemini, Copilot) | 30/100 |
+
+_On-page signals only: real authority comes from earned links, reviews and content quality — see docs/RANKING-PLAYBOOK.md. No score guarantees a top position on any engine._
 
 ## Your next 3 steps
 1. Fix **meta-description** — Write a meta description that sells the click.
