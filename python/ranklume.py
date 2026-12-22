@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 # Plain-English help for every fix: why it matters, impact, and who does the work.
 FIX_HELP = {
@@ -39,9 +39,10 @@ FIX_HELP = {
     "schema": ("Schema.org data helps search engines and AI assistants understand and cite your content correctly.", "high", "manual"),
     "robots-txt": ("robots.txt tells crawlers what they may index and where your sitemap lives.", "medium", "auto"),
     "sitemap": ("A sitemap helps search engines discover every page, especially new or deep ones.", "high", "auto"),
-    "llms-txt": ("llms.txt helps AI assistants discover and cite your key pages — the AI-search equivalent of a sitemap.", "medium", "auto"),
+    "llms-txt": ("llms.txt is a proposed convention some AI tools read; Google has said it does not use it, so it carries low weight here — cheap to add, never a substitute for crawlable content.", "low", "auto"),
     "favicon": ("A favicon makes your site recognisable in tabs, bookmarks and search results.", "low", "manual"),
     "indexable": ("A noindex tag hides this page from search entirely — usually by accident.", "high", "manual"),
+    "js-rendering": ("Ranklume reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.", "high", "manual"),
     "https": ("HTTPS is a ranking signal and a trust signal; browsers warn visitors away from plain HTTP.", "high", "manual"),
 }
 
@@ -60,6 +61,8 @@ class _PageParser(HTMLParser):
         self.images_total = 0
         self.images_no_alt = 0
         self.schema_blocks: list[str] = []
+        self.script_srcs: list[str] = []
+        self.text_parts: list[str] = []
         self._schema_parts: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -78,6 +81,8 @@ class _PageParser(HTMLParser):
             self.images_total += 1
             if not a.get("alt", "").strip():
                 self.images_no_alt += 1
+        elif tag == "script" and a.get("src"):
+            self.script_srcs.append(a["src"])
         elif tag == "script" and a.get("type", "").lower() == "application/ld+json":
             self._schema_parts = []
 
@@ -93,6 +98,8 @@ class _PageParser(HTMLParser):
             self.title_parts.append(data)
         if self._schema_parts is not None:
             self._schema_parts.append(data)
+        elif not self._in_title:
+            self.text_parts.append(data)
 
 
 def parse_html(html: str) -> dict:
@@ -156,6 +163,17 @@ def parse_html(html: str) -> dict:
         "schema_count": len(parser.schema_blocks),
         "schema_valid": schema_valid,
         "schema_types": sorted(set(schema_types)),
+        "script_srcs": parser.script_srcs,
+        "word_count": len(" ".join(parser.text_parts).split()),
+        "framework": ("Next.js" if re.search(r"_next/static|__NEXT_DATA__", html, re.I)
+                      else "Nuxt" if re.search(r"_nuxt/|__NUXT__", html, re.I)
+                      else "Astro" if re.search(r"astro-island|_astro/", html, re.I)
+                      else "Angular" if re.search(r"ng-version|<app-root", html, re.I)
+                      else "Vite SPA" if re.search(r"/assets/[^\"']+-[\w-]{6,}\.(?:js|mjs)", html, re.I)
+                      else None),
+        "empty_root": (m.group(1) if (m := re.search(
+            r'<(?:div|main)\b[^>]*\bid\s*=\s*["\'](root|app|__next|__nuxt)["\'][^>]*>\s*</(?:div|main)>',
+            html, re.I)) else ("app-root" if re.search(r"<app-root\b[^>]*>\s*</app-root>", html, re.I) else None)),
     }
 
 
@@ -296,6 +314,24 @@ def solution_for(check: dict, p: dict, url: str | None, target: str | None) -> d
                        'Turn on the "Force HTTPS" redirect so every http:// visit goes to https://.',
                        "Update any hard-coded http:// links in your pages to https://."],
                    f"Open {page_url.replace('http:', 'https:', 1)} — the browser should show a padlock with no warning. Then: {verify}")
+    if cid == "js-rendering":
+        fw = p.get("framework") or "your framework"
+        fw_steps = {
+            "Next.js": ['Avoid "use client" on the whole page; fetch data in a Server Component or generateStaticParams.',
+                        "Export metadata (export const metadata / generateMetadata) so title/description/Open Graph are in the served HTML."],
+            "Nuxt": ["Keep ssr: true in nuxt.config for public pages.",
+                     "Use useSeoMeta()/useHead() so meta renders on the server."],
+            "Astro": ["Remove client:only from components hiding the main content.",
+                      "Put title/description/Open Graph in the layout <head>."],
+            "Angular": ["Enable Angular SSR/prerendering (@angular/ssr) for public routes.",
+                        "Set title/meta with the Title and Meta services during server rendering."],
+            "Vite SPA": ["Add prerendering/SSG (for example vite-ssg) for public pages, or move them to SSR.",
+                         "At minimum put title, description and Open Graph tags directly in index.html."],
+        }.get(fw, ["Render the main content on the server (SSR) or at build time (SSG/prerender).",
+                   "Put title, description and Open Graph tags in the served HTML, not only in JavaScript."])
+        return sol(f"<!-- Evidence: {check['detail']}\n     Detected: {fw}. View-source (Ctrl+U) should show your real heading and text,\n     not just an empty shell like <div id=\"root\"></div>. -->",
+                   "html", fw_steps + ["Deploy, then press Ctrl+U: your h1 and main text must be visible in the raw HTML."],
+                   f"View-source must show the real content without running JavaScript. Then: {verify}")
     return sol(check["fix"], "text", ["Open the page file.", "Apply the fix above.", "Save and deploy."])
 
 
@@ -320,10 +356,15 @@ def attach_solutions(checks: list[dict], p: dict, url: str | None, target: str |
 
 
 
+CRITICAL_CHECKS = ("indexable", "robots-crawlers")
+CRITICAL_SCORE_CAP = 49  # a critical failure can hide a page from search entirely
+
+
 def _check(check_id: str, weight: int, passed: bool, detail: str, fix: str) -> dict:
     return {
         "id": check_id,
         "weight": weight,
+        "severity": "critical" if check_id in CRITICAL_CHECKS else "high" if weight >= 6 else "medium" if weight >= 3 else "low",
         "status": "pass" if passed else "fail",
         "detail": detail,
         "fix": fix,
@@ -348,28 +389,28 @@ def audit_html(
     checks.append(_check("meta-description", 8, bool(p["description"]),
                          "present" if p["description"] else "missing",
                          "Write a meta description that sells the click."))
-    checks.append(_check("canonical", 6, bool(p["canonical"]),
+    checks.append(_check("canonical", 7, bool(p["canonical"]),
                          p["canonical"] or "missing",
                          "Add a canonical link to the preferred URL."))
-    checks.append(_check("viewport", 4, bool(p["viewport"]),
+    checks.append(_check("viewport", 5, bool(p["viewport"]),
                          p["viewport"] or "missing",
                          "Add a responsive viewport meta tag."))
-    checks.append(_check("lang", 3, bool(p["lang"]),
+    checks.append(_check("lang", 2, bool(p["lang"]),
                          p["lang"] or "missing",
                          'Set <html lang="...">.'))
     og_parts = [name for name, value in
                 (("title", p["og_title"]), ("description", p["og_description"]), ("image", p["og_image"]))
                 if value]
-    checks.append(_check("open-graph", 7, len(og_parts) == 3,
+    checks.append(_check("open-graph", 5, len(og_parts) == 3,
                          ", ".join(og_parts) or "missing",
                          "Add og:title, og:description and og:image."))
-    checks.append(_check("twitter-card", 2, bool(p["twitter_card"]),
+    checks.append(_check("twitter-card", 1, bool(p["twitter_card"]),
                          p["twitter_card"] or "missing",
                          "Add twitter:card meta."))
-    checks.append(_check("h1", 7, p["h1_count"] == 1,
+    checks.append(_check("h1", 6, p["h1_count"] == 1,
                          f'{p["h1_count"]} h1',
                          "Use exactly one descriptive h1."))
-    checks.append(_check("image-alt", 6, p["images_no_alt"] == 0,
+    checks.append(_check("image-alt", 5, p["images_no_alt"] == 0,
                          f'{p["images_no_alt"]}/{p["images"]} images missing alt',
                          "Add meaningful alt text to every image."))
     if p["schema_valid"]:
@@ -378,28 +419,37 @@ def audit_html(
         schema_detail = "invalid JSON-LD"
     else:
         schema_detail = "missing"
-    checks.append(_check("schema", 8, p["schema_valid"], schema_detail,
+    checks.append(_check("schema", 6, p["schema_valid"], schema_detail,
                          "Add valid Schema.org JSON-LD."))
-    checks.append(_check("robots-txt", 6, robots_txt is not None,
+    checks.append(_check("robots-txt", 4, robots_txt is not None,
                          "present" if robots_txt is not None else "missing",
                          "Add robots.txt (allow crawling, point to sitemap)."))
     checks.append(_check("sitemap", 6, sitemap is not None,
                          "present" if sitemap is not None else "missing",
                          "Add sitemap.xml and reference it in robots.txt."))
-    checks.append(_check("llms-txt", 5, llms_txt is not None,
+    checks.append(_check("llms-txt", 1, llms_txt is not None,
                          "present" if llms_txt is not None else "missing",
-                         "Add llms.txt so AI search can understand the site."))
-    checks.append(_check("favicon", 2, p["favicon"],
+                         "Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add)."))
+    checks.append(_check("favicon", 1, p["favicon"],
                          "present" if p["favicon"] else "missing",
                          "Add a favicon."))
     noindex = bool(re.search(r"noindex", p["robots_meta"] or "", re.IGNORECASE))
-    checks.append(_check("indexable", 4, not noindex,
+    checks.append(_check("indexable", 10, not noindex,
                          p["robots_meta"] or "indexable",
                          "Remove noindex if this page should rank."))
     if url:
-        checks.append(_check("https", 4, url.startswith("https://"), url,
+        checks.append(_check("https", 6, url.startswith("https://"), url,
                              "Serve the site over HTTPS."))
 
+    shell = p["word_count"] < 50 and bool(p["script_srcs"]) and bool(p["empty_root"] or p["framework"])
+    js_detail = (f"served HTML has only {p['word_count']} words, an empty "
+                 f"{'#'+p['empty_root'] if p['empty_root'] else 'app'} shell and {len(p['script_srcs'])} script(s)"
+                 f"{' (e.g. '+p['script_srcs'][0]+')' if p['script_srcs'] else ''} — content appears to render only with JavaScript"
+                 if shell else f"served HTML contains {p['word_count']} words of real content")
+    checks.append(_check("js-rendering", 6, not shell, js_detail,
+                         "Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell."))
+    for c in checks:
+        c["evidence"] = f"{url or target or 'page'} — observed: {c['detail']}"
     attach_solutions(checks, p, url, target)
     total = sum(c["weight"] for c in checks)
     got = sum(c["weight"] for c in checks if c["status"] == "pass")
@@ -412,7 +462,9 @@ def audit_html(
         )
         top_fixes.append({**check, "why": why, "impact": impact, "effort": effort})
     return {
-        "score": round(got / total * 100) if total else 0,
+        "score": min(round(got / total * 100) if total else 0,
+                     CRITICAL_SCORE_CAP if any(c["status"] == "fail" and c["severity"] == "critical" for c in checks) else 100),
+        "critical": [c for c in checks if c["status"] == "fail" and c["severity"] == "critical"],
         "parsed": p,
         "checks": checks,
         "topFixes": top_fixes,
@@ -479,7 +531,8 @@ def _solution_block(c: dict, indent: str = "   ") -> str:
         return ""
     steps = "\n".join(f"{indent}{i}. {step}" for i, step in enumerate(c.get("steps", []), 1))
     block = (f"\n{indent}- **Problem:** {c.get('problem', c['detail'])}"
-             f"\n{indent}- **Solution** — copy-paste this:\n\n```{c.get('solutionLang', 'text')}\n{c['solution']}\n```")
+             + (f"\n{indent}- **Evidence:** {c['evidence']}" if c.get("evidence") else "")
+             + f"\n{indent}- **Solution** — copy-paste this:\n\n```{c.get('solutionLang', 'text')}\n{c['solution']}\n```")
     if steps:
         block += f"\n{indent}- **Steps:**\n{steps}"
     if c.get("command"):
@@ -530,7 +583,11 @@ def render_report(result: dict, target: str) -> str:
         "# Ranklume SEO report\n\n"
         f"Target: `{target}`  \n**Score: {result['score']}/100**\n\n"
         f"## Visual summary\n\n```text\nOverall score  {progress_bar(result['score'])}\n```\n\n"
-        f"| | Check | Detail |\n|---|---|---|\n{rows}\n\n"
+        + (("## 🔴 Critical warnings — fix these first\n\n"
+            + "\n".join(f"- **{c['id']}**: {c['detail']}\n  - **Evidence:** {c.get('evidence', c['detail'])}" for c in result.get("critical", []))
+            + "\n\n_These can hide your pages from search entirely, whatever the score says._\n\n")
+           if result.get("critical") else "")
+        + f"| | Check | Detail |\n|---|---|---|\n{rows}\n\n"
         f"## Top fixes\n{fixes}\n\n"
         f"{problem_solution}"
         f"## Your next 3 steps\n{steps}\n\n"

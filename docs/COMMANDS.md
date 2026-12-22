@@ -73,9 +73,10 @@ nothing. Review the plan, then re-run with `--write` to apply.
 
 What it can do, deterministically, from facts already on the page:
 
-- Add missing head tags to the entry page (`index.html` in a folder):
-  viewport, canonical (needs `--base`), `og:title` / `og:description` copied
-  from your existing title/meta description, `og:type`, `twitter:card`,
+- Add missing head tags to **every page** in a folder (per-file dry-run
+  diff shows exactly which lines land where): viewport, per-page canonical
+  + `og:url` (needs `--base`), `og:title` / `og:description` copied from
+  each page's own title/meta description, `og:type`, `twitter:card`,
   and `lang="en"` if `<html>` has no language (change it if your site is not
   English).
 - Create `robots.txt`, `sitemap.xml` (needs `--base`; built from the

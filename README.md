@@ -13,7 +13,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.7.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.7.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.8.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.8.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -45,17 +45,17 @@ Most SEO tools hand you a long report and leave the work to you. Ranklume is an 
 Every report opens with a visual percent summary — score, readiness and per-engine bars — before any detail:
 
 ```text
-Overall score  ████████░░░░░░░░░░░░ 41%
-Technical      ██████████░░░░░░░░░░ 50%
-Content        ████████░░░░░░░░░░░░ 41%
+Overall score  ██████████░░░░░░░░░░ 51%
+Technical      █████████████░░░░░░░ 65%
+Content        ████████░░░░░░░░░░░░ 42%
 Authority      ░░░░░░░░░░░░░░░░░░░░ 0%
 AI-search      ░░░░░░░░░░░░░░░░░░░░ 0%
 
-Google         ███████░░░░░░░░░░░░░ 33%
-Bing family    ████████░░░░░░░░░░░░ 40%
-Yandex         ███████░░░░░░░░░░░░░ 36%
-Baidu          █████████░░░░░░░░░░░ 47%
-AI answers     ██████░░░░░░░░░░░░░░ 30%
+Google         ███████████░░░░░░░░░ 53%
+Bing family    ██████████░░░░░░░░░░ 51%
+Yandex         ███████████░░░░░░░░░ 54%
+Baidu          ████████████░░░░░░░░ 60%
+AI answers     ███████████░░░░░░░░░ 53%
 ```
 
 Then each failed check is explained A to Z, beginner-proof:
@@ -159,9 +159,9 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | --- | --- |
 | 31 skills | One playbook per job — audit, fix, schema, GEO/AI citation, keywords, competitor, hreflang, sitemap, social meta, voice, programmatic, drift and more; see [`skills/`](skills/) |
 | 25 specialist agents | Technical, content, schema, GEO/AI-search, performance, local, e-commerce, international, backlinks, fixer, keyword, competitor, images, video, news, app-store, accessibility, security, analytics, conversion, internal linking, duplicate content, redirects, mobile, crawl/indexing — see [agents/README.md](agents/README.md) |
-| SEO audit | 30 checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity, schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
+| SEO audit | 31 checks scored out of 100 (weights published in [docs/SCORING.md](docs/SCORING.md); a `noindex` or blocked search crawler is a 🔴 critical warning that caps the score at 49): title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity + reciprocal/x-default site check, JS-rendering shell warning (Next/Nuxt/Astro/Angular/Vite SPA), schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
-| Auto-fix | Deterministic fixes applied for you: viewport, canonical, Open Graph/Twitter tags from your existing title and description, `lang` — dry-run plan first, `--write` to apply |
+| Auto-fix | Deterministic fixes applied to **every page** of your site folder: per-page canonical + `og:url`, viewport, Open Graph/Twitter tags from each page's own title and description, `lang` — per-file dry-run diff first, `--write` to apply |
 | `robots.txt` / `sitemap.xml` | Generates both when missing; never overwrites existing ones |
 | `llms.txt` generator | Creates an `llms.txt` so AI assistants can discover and cite your content |
 | GEO / AEO optimization | AI-search readiness checks: `llms.txt`, AI crawler access, structured data, answer-ready structure |
@@ -171,7 +171,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | CSV report | `--csv report.csv` writes one row per check — opens in Excel/Sheets, ready for clients, tickets or CI artifacts |
 | Drift / baseline compare | Save an audit as a dated baseline (`--json > baseline.json`), then `node scripts/drift.mjs baseline.json current.json` shows score movement, fixed checks, new regressions and still-failing items — exit code `1` on regression, CI-friendly |
 | IndexNow submit | `node scripts/indexnow.mjs <url> --key YOUR_KEY` notifies Bing/Yandex-family engines that a URL changed; dry-run by default, `--write` to submit, key stays yours (flag or `INDEXNOW_KEY`) |
-| Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
+| Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → **Evidence** (exact page + what was observed) → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/ranklume.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |

@@ -59,7 +59,7 @@ class AuditTests(unittest.TestCase):
 
     def test_bad_site_scores_low_with_top_fixes(self):
         result = audit_fixture(BAD)
-        self.assertEqual(result["score"], 15)
+        self.assertEqual(result["score"], 30)
         failed = {c["id"] for c in result["checks"] if c["status"] == "fail"}
         self.assertTrue(
             {"meta-description", "canonical", "viewport", "lang", "open-graph",
@@ -121,12 +121,12 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(progress_bar(50), "█" * 10 + "░" * 10 + " 50%")
         report = render_report(audit_fixture(BAD), str(BAD))
         self.assertIn("## Visual summary", report)
-        self.assertIn("Overall score  " + progress_bar(15), report)
+        self.assertIn("Overall score  " + progress_bar(30), report)
         self.assertLess(report.index("## Visual summary"), report.index("## Top fixes"))
 
     def test_report_has_score_fixes_and_next_steps(self):
         report = render_report(audit_fixture(BAD), str(BAD))
-        self.assertIn("Score: 15/100", report)
+        self.assertIn("Score: 30/100", report)
         self.assertIn("## Top fixes", report)
         self.assertIn("Why:", report)
         self.assertIn("## Your next 3 steps", report)
@@ -150,7 +150,30 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(str(BAD))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("# Ranklume SEO report", proc.stdout)
-        self.assertIn("Score: 15/100", proc.stdout)
+        self.assertIn("Score: 30/100", proc.stdout)
+
+    def test_v08_critical_cap_evidence_and_js_shell(self):
+        data = load_target(str(GOOD))
+        noindex = audit_html(
+            data["html"].replace("</head>", '<meta name="robots" content="noindex"></head>'),
+            robots_txt=data["robots_txt"], sitemap=data["sitemap"],
+            llms_txt=data["llms_txt"], url="https://example.com/")
+        self.assertEqual(noindex["score"], 49)
+        self.assertEqual(noindex["critical"][0]["id"], "indexable")
+        self.assertIn("🔴 Critical warnings", render_report(noindex, "x"))
+        llms = next(c for c in noindex["checks"] if c["id"] == "llms-txt")
+        self.assertEqual(llms["weight"], 1)
+        for c in noindex["checks"]:
+            self.assertIn(c["severity"], ("critical", "high", "medium", "low"))
+            self.assertIn("observed:", c["evidence"])
+        shell = audit_html(
+            '<html><head><title>App</title></head><body><div id="root"></div>'
+            '<script type="module" src="/assets/index-a1b2c3d4.js"></script></body></html>',
+            url="https://example.com/")
+        js = next(c for c in shell["checks"] if c["id"] == "js-rendering")
+        self.assertEqual(js["status"], "fail")
+        self.assertIn("empty #root shell", js["detail"])
+        self.assertIn("Vite SPA", js["solution"])
 
 
 if __name__ == "__main__":

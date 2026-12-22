@@ -302,3 +302,89 @@ test('csv report + drift compare',async()=>{
   assert.ok(d.delta>0); assert.ok(d.fixed.includes('canonical')); assert.equal(d.regressed.length,0);
   assert.match(renderDrift(d),/drift report/); assert.match(renderDrift(d),/▲ improved/);
 });
+
+import { detectJsShell, hreflangReciprocal, parseHtml, CRITICAL_SCORE_CAP } from '../scripts/lib/seo.mjs';
+
+test('v0.8 scoring: critical cap, llms low weight, severity + evidence',async()=>{
+  const d=await loadTarget(join(root,'test/fixtures/good-site'));
+  const noindex=auditHtml(d.html.replace('</head>','<meta name="robots" content="noindex"></head>'),
+    {robotsTxt:d.robotsTxt,sitemap:d.sitemap,llmsTxt:d.llmsTxt,url:'https://example.com/'});
+  assert.equal(noindex.score,CRITICAL_SCORE_CAP);
+  assert.equal(noindex.critical[0].id,'indexable');
+  assert.match(renderReport(noindex,'x'),/🔴 Critical warnings/);
+  assert.match(renderHtmlReport(noindex,'x'),/Critical warnings/);
+  const blocked=auditHtml(d.html,{robotsTxt:'User-agent: *\nDisallow: /\n',sitemap:d.sitemap,llmsTxt:d.llmsTxt,url:'https://example.com/'});
+  assert.equal(blocked.score,CRITICAL_SCORE_CAP);
+  assert.ok(blocked.critical.some(c=>c.id==='robots-crawlers'));
+  const llms=noindex.checks.find(c=>c.id==='llms-txt');
+  assert.equal(llms.weight,1);
+  for(const c of noindex.checks){
+    assert.ok(['critical','high','medium','low'].includes(c.severity),c.id);
+    assert.match(c.evidence,/example\.com\/ — observed:/,c.id);
+  }
+  const md=renderReport(noindex,'x'); assert.match(md,/\*\*Evidence:\*\*/);
+});
+
+test('v0.8 JS-rendering shell detection per framework, SSR passes',()=>{
+  const shell=auditHtml('<html><head><title>App</title></head><body><div id="root"></div><script type="module" src="/assets/index-a1b2c3d4.js"></script></body></html>',
+    {url:'https://example.com/'});
+  const c=shell.checks.find(x=>x.id==='js-rendering');
+  assert.equal(c.status,'fail'); assert.match(c.detail,/empty #root shell/);
+  assert.match(c.solution,/Vite SPA/); assert.match(c.steps.join(' '),/prerender/i);
+  const next=auditHtml('<html><head><title>App</title></head><body><div id="__next"></div><script src="/_next/static/chunks/main.js"></script></body></html>',{});
+  assert.match(next.checks.find(x=>x.id==='js-rendering').steps.join(' '),/Server Component|generateMetadata/);
+  const words=Array(320).fill('bread').join(' ');
+  const ssr=auditHtml(`<html><head><title>App</title></head><body><div id="__next"><h1>Hi</h1><p>${words}</p></div><script src="/_next/static/chunks/main.js"></script></body></html>`,{});
+  assert.equal(ssr.checks.find(x=>x.id==='js-rendering').status,'pass');
+  assert.equal(detectJsShell(parseHtml('<html><body><h1>Real content here</h1></body></html>')).shell,false);
+});
+
+test('v0.8 hreflang reciprocal + x-default + self-reference',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'ranklume-hreflang-'));
+  const {writeFile,mkdir}=await import('node:fs/promises');
+  await mkdir(join(dir,'bn'));
+  const page=(title,alts)=>`<html lang="en"><head><title>${title} page title here</title>${alts}</head><body><h1>${title}</h1></body></html>`;
+  await writeFile(join(dir,'index.html'),page('Home',
+    '<link rel="alternate" hreflang="en" href="https://example.com/"><link rel="alternate" hreflang="bn" href="https://example.com/bn/">'));
+  await writeFile(join(dir,'bn','index.html'),page('Bn',
+    '<link rel="alternate" hreflang="bn" href="https://example.com/bn/">'));
+  const r=await auditSite(dir,{base:'https://example.com'});
+  const rec=r.siteChecks.find(c=>c.id==='hreflang-reciprocal');
+  assert.equal(rec.status,'fail');
+  assert.match(rec.detail,/no hreflang link back/);
+  assert.match(rec.detail,/no x-default/);
+  assert.ok(rec.evidence&&rec.solution&&rec.steps.length>=3);
+  // Fix both sides + x-default -> passes.
+  const full='<link rel="alternate" hreflang="en" href="https://example.com/"><link rel="alternate" hreflang="bn" href="https://example.com/bn/"><link rel="alternate" hreflang="x-default" href="https://example.com/">';
+  await writeFile(join(dir,'index.html'),page('Home',full));
+  await writeFile(join(dir,'bn','index.html'),page('Bn',full));
+  const r2=await auditSite(dir,{base:'https://example.com'});
+  assert.equal(r2.siteChecks.find(c=>c.id==='hreflang-reciprocal').status,'pass');
+  assert.equal(hreflangReciprocal([{path:'index.html',hreflangs:[]}]).hasHreflang,false);
+  const rel=auditHtml('<html><head><title>Some page title here</title><link rel="alternate" hreflang="bn" href="/bn/"></head><body><h1>x</h1></body></html>',
+    {url:'https://example.com/'});
+  assert.equal(rel.checks.find(c=>c.id==='hreflang').status,'fail');
+  assert.match(rel.checks.find(c=>c.id==='hreflang').detail,/invalid\/relative/);
+});
+
+test('v0.8 fix applies to every page with per-file diff, idempotent',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'ranklume-fixall-'));
+  const {writeFile,mkdir}=await import('node:fs/promises');
+  await mkdir(join(dir,'blog'));
+  await writeFile(join(dir,'index.html'),'<html><head><title>Home Page Title</title></head><body><h1>Home</h1></body></html>');
+  await writeFile(join(dir,'about.html'),'<html lang="en"><head><title>About Page Title</title><meta name="description" content="About us, in fifty to one hundred sixty characters of description text."></head><body><h1>About</h1></body></html>');
+  await writeFile(join(dir,'blog','index.html'),'<html><head><title>Blog Page Title</title></head><body><h1>Blog</h1></body></html>');
+  const dry=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com']);
+  assert.match(dry.stdout,/Dry run — nothing written\. 3 of 3 page\(s\)/);
+  assert.match(dry.stdout,/about\.html:[\s\S]*?\+ <link rel="canonical" href="https:\/\/example\.com\/about\.html">/);
+  assert.match(dry.stdout,/blog\/index\.html:/);
+  assert.doesNotMatch(await readFile(join(dir,'about.html'),'utf8'),/canonical/);
+  await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);
+  assert.match(await readFile(join(dir,'index.html'),'utf8'),/canonical" href="https:\/\/example\.com\/"/);
+  assert.match(await readFile(join(dir,'about.html'),'utf8'),/canonical" href="https:\/\/example\.com\/about\.html"/);
+  assert.match(await readFile(join(dir,'about.html'),'utf8'),/og:description/);
+  assert.match(await readFile(join(dir,'blog','index.html'),'utf8'),/canonical" href="https:\/\/example\.com\/blog\/"/);
+  assert.match(await readFile(join(dir,'blog','index.html'),'utf8'),/<html lang="en">/);
+  const again=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);
+  assert.match(again.stdout,/Applied to 0 of 3 page\(s\)/);
+});

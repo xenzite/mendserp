@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — unreleased
+- **Trust release (Phase A).** Scoring weights rebalanced and published with reasoning in `docs/SCORING.md`: `noindex` and blocked search crawlers are now 🔴 **critical** warnings that cap the score at 49; `llms.txt` drops from weight 5 to 1 with an honest note (Google has said it does not use it). Every check carries `severity` and `evidence` (exact page + what was observed) in Markdown, HTML, CSV and JSON reports.
+- **JS-rendering warning** (`js-rendering` check, Node + Python): detects empty JavaScript shells (near-zero served words + empty `#root`/`#__next`-style container + script bundles) and gives framework-specific fixes for Next.js, Nuxt, Astro, Angular and Vite SPAs. Server-rendered pages pass — Ranklume still reads served HTML and says so.
+- **Fix mode now fixes every page** of a site folder, not just the home page: per-page canonical + `og:url`, viewport, Open Graph/Twitter from each page's own title/description, `lang`. Dry-run prints a per-file diff (`+` lines per file); MANUAL items are grouped with affected pages. Idempotent; existing robots/sitemap/llms never overwritten; nothing invented.
+- **Hreflang depth:** per-page checks now catch relative URLs, duplicate codes and missing self-reference; a site-wide `hreflang-reciprocal` check verifies every audited alternate links back and an `x-default` exists (alternates outside the audited pages are reported as unverified, not failed).
+- Version 0.8.0 across package.json, plugin.json and the Python edition (same core weights, critical cap, evidence and JS-shell check). Tests: Node 25, Python 12.
+
 ## 0.7.0 — unreleased
 - 31 skills in `skills/`: seo-accessibility, seo-ai-citation, seo-analytics, seo-backlinks, seo-competitor, seo-content, seo-drift, seo-duplicate, seo-ecommerce, seo-fix, seo-geo, seo-hreflang, seo-images, seo-internal-links, seo-keywords, seo-local, seo-mobile, seo-news, seo-performance, seo-plan, seo-programmatic, seo-quick, seo-rank, seo-redirects, seo-schema, seo-security, seo-sitemap, seo-social-meta, seo-technical, seo-video, seo-voice. One focused playbook per SEO job; every skill leads with the visual percent summary, then Problem → Why → Solution code → Steps 1-2-3 → Verify, and never guarantees rankings.
 - 25 specialist agents in `agents/` (see 0.6.0) now documented alongside the skills in the README, with Skills-31 / Agents-25 badges.

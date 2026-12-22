@@ -50,6 +50,16 @@ export function parseHtml(html){
     .map(t=>({lang:attr(t,'hreflang'),href:attr(t,'href')}));
   const faviconSizes=links.some(t=>{const rel=(attr(t,'rel')||'').toLowerCase();
     return rel.includes('apple-touch-icon')||(rel.includes('icon')&&(attr(t,'sizes')||/svg/i.test(attr(t,'type')||'')||/\.svg(\?|$)/i.test(attr(t,'href')||'')));});
+  const scriptSrcs=[...html.matchAll(/<script\b[^>]*>/gi)].map(m=>attr(m[0],'src')).filter(Boolean);
+  const framework=/_next\/static|__NEXT_DATA__/i.test(html)?'Next.js'
+    :/_nuxt\/|__NUXT__/i.test(html)?'Nuxt'
+    :/astro-island|_astro\//i.test(html)?'Astro'
+    :/ng-version|<app-root/i.test(html)?'Angular'
+    :/\/assets\/[^"']+-[\w-]{6,}\.(?:js|mjs)/i.test(html)?'Vite SPA'
+    :null;
+  const rootMatch=html.match(/<(?:div|main)\b[^>]*\bid\s*=\s*["'](root|app|__next|__nuxt)["'][^>]*>\s*<\/(?:div|main)>/i)
+    ||html.match(/<app-root\b[^>]*>\s*<\/app-root>/i);
+  const emptyRoot=rootMatch?(rootMatch[1]||'app-root'):null;
   const bodyText=decode(html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' '));
   const wordCount=bodyText?bodyText.split(/\s+/).filter(Boolean).length:0;
   return {
@@ -72,11 +82,21 @@ export function parseHtml(html){
     anchors,
     schemaCount:schemas.length, schemaValid, schemaTypes,
     htmlBytes:Buffer.byteLength(html),
-    renderBlocking, hreflangs, faviconSizes, wordCount,
+    renderBlocking, hreflangs, faviconSizes, wordCount, scriptSrcs, framework, emptyRoot,
     textLength:bodyText.length,
   };
 }
 
+
+// JS-rendering shell detection: the served HTML is nearly empty and the real
+// content only appears after JavaScript runs. Conservative on purpose — a
+// server-rendered page (even from Next/Nuxt/Astro) has real words and passes.
+export function detectJsShell(p){
+  const shell=p.wordCount<50&&p.scriptSrcs.length>=1&&!!(p.emptyRoot||p.framework);
+  return {shell,framework:p.framework||(p.emptyRoot?'React/Vue SPA':null),
+    evidence:shell?`served HTML has only ${p.wordCount} words, an empty ${p.emptyRoot?'#'+p.emptyRoot:'app'} shell and ${p.scriptSrcs.length} script(s)${p.scriptSrcs[0]?` (e.g. ${p.scriptSrcs[0]})`:''} — content appears to render only with JavaScript`
+      :`served HTML contains ${p.wordCount} words of real content`};
+}
 
 // Plain-English help for every fix: why it matters, impact, and who does the work.
 export const FIX_HELP={
@@ -97,7 +117,7 @@ export const FIX_HELP={
   'schema':{why:'Schema.org data helps search engines and AI assistants understand and cite your content correctly.',impact:'high',effort:'manual'},
   'robots-txt':{why:'robots.txt tells crawlers what they may index and where your sitemap lives.',impact:'medium',effort:'auto'},
   'sitemap':{why:'A sitemap helps search engines discover every page, especially new or deep ones.',impact:'high',effort:'auto'},
-  'llms-txt':{why:'llms.txt helps AI assistants discover and cite your key pages — the AI-search equivalent of a sitemap.',impact:'medium',effort:'auto'},
+  'llms-txt':{why:'llms.txt is a proposed convention some AI tools read; Google has said it does not use it, so it carries low weight here — cheap to add, never a substitute for crawlable content.',impact:'low',effort:'auto'},
   'favicon':{why:'A favicon makes your site recognisable in tabs, bookmarks and search results.',impact:'low',effort:'manual'},
   'indexable':{why:'A noindex tag hides this page from search entirely — usually by accident.',impact:'high',effort:'manual'},
   'https':{why:'HTTPS is a ranking signal and a trust signal; browsers warn visitors away from plain HTTP.',impact:'high',effort:'manual'},
@@ -112,6 +132,8 @@ export const FIX_HELP={
   'word-count':{why:'Very thin pages rarely satisfy search intent; depth that answers the query fully is what earns rankings and AI citations.',impact:'high',effort:'manual'},
   'internal-links':{why:'Internal links spread authority, help crawlers discover pages, and guide visitors to your important content.',impact:'high',effort:'manual'},
   'external-links':{why:'Linking to credible sources supports your claims (E-E-A-T) and helps engines place your page in its topic neighbourhood.',impact:'low',effort:'manual'},
+  'js-rendering':{why:'Ranklume reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.',impact:'high',effort:'manual'},
+  'hreflang-reciprocal':{why:'Google only honours hreflang sets that link back to each other (reciprocal) and include an x-default fallback; one-way annotations are ignored.',impact:'medium',effort:'manual'},
   'robots-crawlers':{why:'If robots.txt blocks Googlebot, Bingbot, YandexBot or Baiduspider, that engine cannot index you at all — no ranking is possible there.',impact:'high',effort:'manual'},
 };
 export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps search engines and AI assistants understand your page.',impact:'medium',effort:'manual'})});
@@ -287,6 +309,35 @@ export function solutionFor(check,ctx={}){
        'Delete the "Disallow: /" rule under Googlebot/Bingbot/YandexBot/Baiduspider (or under User-agent: *). Blocking AI crawlers (GPTBot, PerplexityBot, CCBot) is your choice — remove those blocks too if you want AI-answer visibility.',
        'Save and deploy.'],
       `Open ${base}/robots.txt and confirm no search crawler is disallowed. Then test in Google Search Console (Settings > robots.txt). Also: ${verifyAudit}`);
+    case 'js-rendering': {
+      const fw=p.framework||'your framework';
+      const fwSteps={
+        'Next.js':['Make sure this page is server-rendered or static: avoid "use client" on the whole page; fetch data in a Server Component or generateStaticParams.',
+          'Export metadata (export const metadata / generateMetadata) so title, description and Open Graph are in the served HTML.'],
+        'Nuxt':['Keep ssr: true in nuxt.config (do not set ssr: false for public pages).',
+          'Use useSeoMeta()/useHead() so title, description and Open Graph render on the server.'],
+        'Astro':['Astro renders static HTML by default — check for client:only components hiding the main content and remove client:only where the content matters.',
+          'Put title/description/Open Graph in the layout <head> so they are in the served HTML.'],
+        'Angular':['Enable Angular SSR/prerendering (@angular/ssr) for public routes so crawlers get real HTML.',
+          'Set title/meta with the Title and Meta services during server rendering.'],
+        'Vite SPA':['A plain Vite SPA serves an empty shell. Add prerendering/SSG (for example vite-ssg or a prerender plugin) for public pages, or move public pages to SSR.',
+          'At minimum put title, description and Open Graph tags directly in index.html.'],
+      }[fw]||['Render the main content on the server (SSR) or at build time (SSG/prerender) so the served HTML contains the real text.',
+          'Put title, description and Open Graph tags in the served HTML, not only in JavaScript.'];
+      return S(`<!-- Evidence: ${check.detail}\n     Detected: ${fw}. View-source (Ctrl+U) should show your real heading and text,\n     not just an empty shell like <div id="root"></div>. -->`,'html',
+        fwSteps.concat(['Deploy, then open the page and press Ctrl+U (view source): your h1 and main text must be visible in the raw HTML.']),
+        `View-source must show the real content without running JavaScript. Then: ${verifyAudit}`);
+    }
+    case 'hreflang-reciprocal': return S([
+      `<!-- Every language version must list the FULL set, linking to all the others,`,
+      `     plus x-default. Problem found: ${check.detail} -->`,
+      `<link rel="alternate" hreflang="en" href="${base}/">`,
+      `<link rel="alternate" hreflang="bn" href="${base}/bn/">`,
+      `<link rel="alternate" hreflang="x-default" href="${base}/">`].join('\n'),'html',
+      ['Open EVERY language version of this page (not just this one).',
+       'Paste the identical full hreflang set into the <head> of each version, with absolute URLs.',
+       'Make sure one entry is hreflang="x-default" pointing at your fallback version.',
+       'Save and deploy all versions together.']);
     default: return S(check.fix,'text',['Open the page file.','Apply the fix above.','Save and deploy.']);
   }
 }
@@ -306,7 +357,12 @@ export function attachSolutions(checks,ctx={}){
 }
 
 
-const C=(id,weight,pass,detail,fix)=>({id,weight,status:pass?'pass':'fail',detail,fix});
+export const CRITICAL_CHECKS=['indexable','robots-crawlers'];
+// A critical failure (noindex / search crawlers blocked) can hide a page
+// from search entirely, so it caps the score whatever else passes.
+export const CRITICAL_SCORE_CAP=49;
+export const severityOf=(id,weight)=>CRITICAL_CHECKS.includes(id)?'critical':weight>=6?'high':weight>=3?'medium':'low';
+const C=(id,weight,pass,detail,fix)=>({id,weight,severity:severityOf(id,weight),status:pass?'pass':'fail',detail,fix});
 const normUrl=u=>{try{const x=new URL(u);x.hash='';x.search='';let s=x.toString();if(s.endsWith('/')&&x.pathname!=='/')s=s.slice(0,-1);return s;}catch{return (u||'').replace(/\/$/,'');}};
 
 export function headingSkips(headings){
@@ -362,41 +418,85 @@ export function blockedCrawlers(robotsTxt){
 }
 export const validHreflang=l=>l==='x-default'||/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(l||'');
 
+// Reciprocal hreflang validation across the audited pages: every alternate
+// that points at another audited page must be linked back by that page, and
+// the set needs an x-default. Alternates outside the audited set (another
+// domain/locale not crawled) are counted as unverified, not failed.
+export function hreflangReciprocal(pages){
+  const byKey=new Map();
+  const aliases=pg=>{
+    const keys=new Set();
+    if(pg.url)keys.add(normUrl(pg.url));
+    let path=null;
+    if(pg.url){try{path=new URL(pg.url).pathname;}catch{}}
+    if(!path&&pg.path)path='/'+pg.path.replace(/index\.html$/,'');
+    if(path){keys.add(path);keys.add(path.replace(/\.html$/,''));keys.add(path.replace(/\/$/,'')||'/');}
+    return keys;
+  };
+  for(const pg of pages)for(const k of aliases(pg))if(!byKey.has(k))byKey.set(k,pg);
+  const find=href=>{if(!href)return null;if(byKey.has(normUrl(href)))return byKey.get(normUrl(href));
+    try{const path=new URL(href).pathname;
+      return byKey.get(path)||byKey.get(path.replace(/\.html$/,''))||byKey.get(path.replace(/\/$/,'')||'/')||null;
+    }catch{return null;}};
+  const issues=[];let hasHreflang=false,hasXDefault=false,unverified=0;
+  for(const pg of pages){
+    const alts=pg.hreflangs||[];if(!alts.length)continue;hasHreflang=true;
+    if(alts.some(h=>h.lang==='x-default'))hasXDefault=true;
+    const selfKeys=aliases(pg);
+    for(const h of alts){
+      if(h.lang==='x-default')continue;
+      const target=find(h.href);
+      if(!target){unverified++;continue;}
+      if(target===pg)continue;
+      const back=(target.hreflangs||[]).some(b=>b.href&&(selfKeys.has(normUrl(b.href))||(()=>{try{const bp=new URL(b.href).pathname;return selfKeys.has(bp)||selfKeys.has(bp.replace(/\.html$/,''))||selfKeys.has(bp.replace(/\/$/,'')||'/');}catch{return false;}})()));
+      if(!back)issues.push(`${pg.path||pg.url} -> ${h.href} (${h.lang}) has no hreflang link back`);
+    }
+  }
+  if(hasHreflang&&!hasXDefault)issues.push('no x-default hreflang in the set');
+  return {hasHreflang,hasXDefault,issues,unverified};
+}
+
 export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null}={}){
   const p=parseHtml(html); const checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
-  checks.push(C('title-length',4,!!p.title&&p.title.length>=10&&p.title.length<=60,p.title?`${p.title.length} chars (aim 10-60)`:'missing','Keep the title between 10 and 60 characters so it is not cut off in search results.'));
+  checks.push(C('title-length',3,!!p.title&&p.title.length>=10&&p.title.length<=60,p.title?`${p.title.length} chars (aim 10-60)`:'missing','Keep the title between 10 and 60 characters so it is not cut off in search results.'));
   checks.push(C('meta-description',8,!!p.description,p.description?'present':'missing','Write a meta description that sells the click.'));
-  checks.push(C('meta-description-length',4,!!p.description&&p.description.length>=50&&p.description.length<=160,p.description?`${p.description.length} chars (aim 50-160)`:'missing','Keep the meta description between 50 and 160 characters.'));
-  checks.push(C('canonical',6,!!p.canonical,p.canonical||'missing','Add a canonical link to the preferred URL.'));
+  checks.push(C('meta-description-length',3,!!p.description&&p.description.length>=50&&p.description.length<=160,p.description?`${p.description.length} chars (aim 50-160)`:'missing','Keep the meta description between 50 and 160 characters.'));
+  checks.push(C('canonical',7,!!p.canonical,p.canonical||'missing','Add a canonical link to the preferred URL.'));
   if(p.canonical&&url){
     const match=normUrl(p.canonical)===normUrl(url);
-    checks.push(C('canonical-match',4,match,match?'canonical matches this page URL':`canonical ${p.canonical} does not match page URL ${url}`,'Make the canonical point to this page itself, unless this page is a deliberate duplicate of another.'));
+    checks.push(C('canonical-match',6,match,match?'canonical matches this page URL':`canonical ${p.canonical} does not match page URL ${url}`,'Make the canonical point to this page itself, unless this page is a deliberate duplicate of another.'));
   }
-  checks.push(C('viewport',4,!!p.viewport,p.viewport||'missing','Add a responsive viewport meta tag.'));
-  checks.push(C('lang',3,!!p.lang,p.lang||'missing','Set <html lang="...">.'));
-  checks.push(C('open-graph',7,!!(p.ogTitle&&p.ogDescription&&p.ogImage),[p.ogTitle&&'title',p.ogDescription&&'description',p.ogImage&&'image'].filter(Boolean).join(', ')||'missing','Add og:title, og:description and og:image.'));
-  checks.push(C('twitter-card',2,!!p.twitterCard,p.twitterCard||'missing','Add twitter:card meta.'));
-  checks.push(C('h1',7,p.h1.length===1,`${p.h1.length} h1`,'Use exactly one descriptive h1.'));
+  checks.push(C('viewport',5,!!p.viewport,p.viewport||'missing','Add a responsive viewport meta tag.'));
+  checks.push(C('lang',2,!!p.lang,p.lang||'missing','Set <html lang="...">.'));
+  checks.push(C('open-graph',5,!!(p.ogTitle&&p.ogDescription&&p.ogImage),[p.ogTitle&&'title',p.ogDescription&&'description',p.ogImage&&'image'].filter(Boolean).join(', ')||'missing','Add og:title, og:description and og:image.'));
+  checks.push(C('twitter-card',1,!!p.twitterCard,p.twitterCard||'missing','Add twitter:card meta.'));
+  checks.push(C('h1',6,p.h1.length===1,`${p.h1.length} h1`,'Use exactly one descriptive h1.'));
   const skips=headingSkips(p.headings);
-  checks.push(C('heading-order',4,skips.length===0,skips.length?`skips: ${skips.join(', ')}`:(p.headings.length?p.headings.map(h=>'h'+h).join(' '):'no headings'),'Do not skip heading levels (for example h1 straight to h3); nest headings in order.'));
-  checks.push(C('image-alt',6,p.imagesNoAlt===0,`${p.imagesNoAlt}/${p.images} images missing alt`,'Add meaningful alt text to every image.'));
-  checks.push(C('image-dimensions',3,p.imagesNoDimensions===0,`${p.imagesNoDimensions}/${p.images} images missing width/height`,'Add width and height attributes to images to prevent layout shift.'));
-  checks.push(C('schema',8,p.schemaValid,p.schemaValid?p.schemaTypes.join(', ')||'valid JSON-LD':(p.schemaCount?'invalid JSON-LD':'missing'),'Add valid Schema.org JSON-LD.'));
-  checks.push(C('robots-txt',6,robotsTxt!=null,robotsTxt!=null?'present':'missing','Add robots.txt (allow crawling, point to sitemap).'));
+  checks.push(C('heading-order',3,skips.length===0,skips.length?`skips: ${skips.join(', ')}`:(p.headings.length?p.headings.map(h=>'h'+h).join(' '):'no headings'),'Do not skip heading levels (for example h1 straight to h3); nest headings in order.'));
+  checks.push(C('image-alt',5,p.imagesNoAlt===0,`${p.imagesNoAlt}/${p.images} images missing alt`,'Add meaningful alt text to every image.'));
+  checks.push(C('image-dimensions',2,p.imagesNoDimensions===0,`${p.imagesNoDimensions}/${p.images} images missing width/height`,'Add width and height attributes to images to prevent layout shift.'));
+  checks.push(C('schema',6,p.schemaValid,p.schemaValid?p.schemaTypes.join(', ')||'valid JSON-LD':(p.schemaCount?'invalid JSON-LD':'missing'),'Add valid Schema.org JSON-LD.'));
+  checks.push(C('robots-txt',4,robotsTxt!=null,robotsTxt!=null?'present':'missing','Add robots.txt (allow crawling, point to sitemap).'));
   checks.push(C('sitemap',6,sitemap!=null,sitemap!=null?'present':'missing','Add sitemap.xml and reference it in robots.txt.'));
-  checks.push(C('llms-txt',5,llmsTxt!=null,llmsTxt!=null?'present':'missing','Add llms.txt so AI search can understand the site.'));
-  checks.push(C('favicon',2,p.favicon,p.favicon?'present':'missing','Add a favicon.'));
-  checks.push(C('indexable',4,!/noindex/i.test(p.robotsMeta||''),p.robotsMeta||'indexable','Remove noindex if this page should rank.'));
-  if(url)checks.push(C('https',4,url.startsWith('https://'),url,'Serve the site over HTTPS.'));
+  checks.push(C('llms-txt',1,llmsTxt!=null,llmsTxt!=null?'present':'missing','Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add).'));
+  checks.push(C('favicon',1,p.favicon,p.favicon?'present':'missing','Add a favicon.'));
+  checks.push(C('indexable',10,!/noindex/i.test(p.robotsMeta||''),p.robotsMeta||'indexable','Remove noindex if this page should rank.'));
+  if(url)checks.push(C('https',6,url.startsWith('https://'),url,'Serve the site over HTTPS.'));
   const kb=p.htmlBytes/1024;
   checks.push(C('page-weight',3,kb<=100,`${kb.toFixed(1)} KB HTML (aim <= 100 KB; images/scripts not counted)`,'Trim inline HTML/CSS/JS, lazy-load below-the-fold content, and compress responses (gzip/brotli).'));
-  checks.push(C('render-blocking',3,p.renderBlocking===0,`${p.renderBlocking} render-blocking script(s) in <head>`,'Add defer/async to head scripts, use type="module", or move them to the end of <body>.'));
-  const badHreflang=p.hreflangs.filter(h=>!validHreflang(h.lang)||!h.href);
-  checks.push(C('hreflang',3,badHreflang.length===0,
-    p.hreflangs.length?`${p.hreflangs.map(h=>h.lang).join(', ')}${badHreflang.length?` (invalid: ${badHreflang.map(h=>h.lang).join(', ')})`:''}`:'none (fine for a single-language site; add for multilingual targeting)',
-    'Use valid hreflang codes (en, en-us, bn, x-default) with absolute URLs, and make every version link back to the others.'));
-  checks.push(C('favicon-sizes',2,p.faviconSizes,p.faviconSizes?'sizes/SVG/apple-touch-icon declared':'no favicon sizes declared','Add favicon sizes (e.g. 32x32, 180x180 apple-touch-icon) or an SVG favicon.'));
+  checks.push(C('render-blocking',4,p.renderBlocking===0,`${p.renderBlocking} render-blocking script(s) in <head>`,'Add defer/async to head scripts, use type="module", or move them to the end of <body>.'));
+  const seenLang=new Set(),dupLang=[];
+  for(const h of p.hreflangs){const l=(h.lang||'').toLowerCase();if(seenLang.has(l))dupLang.push(h.lang);seenLang.add(l);}
+  const badHreflang=p.hreflangs.filter(h=>!validHreflang(h.lang)||!h.href||!/^https?:\/\//i.test(h.href||''));
+  const missingSelf=!!(url&&p.hreflangs.length&&!p.hreflangs.some(h=>h.lang!=='x-default'&&normUrl(h.href)===normUrl(url)));
+  const hreflangIssues=[...badHreflang.map(h=>`invalid/relative: ${h.lang} -> ${h.href||'(no href)'}`),
+    ...dupLang.map(l=>`duplicate hreflang="${l}"`),
+    ...(missingSelf?[`no self-referencing hreflang for ${url}`]:[])];
+  checks.push(C('hreflang',4,hreflangIssues.length===0,
+    p.hreflangs.length?`${p.hreflangs.map(h=>h.lang).join(', ')}${hreflangIssues.length?` (${hreflangIssues.join('; ')})`:''}`:'none (fine for a single-language site; add for multilingual targeting)',
+    'Use valid hreflang codes (en, en-us, bn, x-default) with absolute URLs, include a self-referencing entry, and make every version link back to the others.'));
+  checks.push(C('favicon-sizes',1,p.faviconSizes,p.faviconSizes?'sizes/SVG/apple-touch-icon declared':'no favicon sizes declared','Add favicon sizes (e.g. 32x32, 180x180 apple-touch-icon) or an SVG favicon.'));
   checks.push(C('schema-types',3,p.schemaValid&&p.schemaTypes.length>0,
     p.schemaTypes.length?`types: ${p.schemaTypes.join(', ')}`:'no Schema.org types detected',
     'Add Schema.org JSON-LD with a specific @type for this page (Article, Product, LocalBusiness, FAQPage...).'));
@@ -411,9 +511,9 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
     }else internal++;
   }
   checks.push(C('internal-links',4,internal>=1,`${internal} internal / ${external} external links`,'Link to related pages on your own site with descriptive anchor text.'));
-  checks.push(C('external-links',2,external>=1,`${external} external / ${internal} internal links`,'Cite credible external sources where you make claims.'));
+  checks.push(C('external-links',1,external>=1,`${external} external / ${internal} internal links`,'Cite credible external sources where you make claims.'));
   const blocked=blockedCrawlers(robotsTxt);
-  checks.push(C('robots-crawlers',5,blocked.search.length===0,
+  checks.push(C('robots-crawlers',8,blocked.search.length===0,
     robotsTxt==null?'no robots.txt — nothing blocked':
     blocked.search.length?`BLOCKED search crawlers: ${blocked.search.join(', ')}${blocked.ai.length?`; AI crawlers blocked: ${blocked.ai.join(', ')}`:''}`:
     `no major search crawler blocked${blocked.ai.length?`; AI crawlers blocked by your choice: ${blocked.ai.join(', ')}`:''}`,
@@ -421,11 +521,15 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   let broken=[];
   if(fileSet&&pagePath!=null){
     broken=brokenInternalLinks(p.anchors,pagePath,fileSet);
-    checks.push(C('broken-internal-links',6,broken.length===0,broken.length?broken.join(', '):'all internal links resolve','Fix or remove internal links that point to pages that do not exist.'));
+    checks.push(C('broken-internal-links',7,broken.length===0,broken.length?broken.join(', '):'all internal links resolve','Fix or remove internal links that point to pages that do not exist.'));
   }
+  const jsShell=detectJsShell(p);
+  checks.push(C('js-rendering',6,!jsShell.shell,jsShell.evidence,
+    'Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell.'));
+  for(const c of checks)c.evidence=`${url||pagePath||target||'page'} — observed: ${c.detail}`;
   attachSolutions(checks,{p,url,target:target||url,base,fixTarget,broken});
   const total=checks.reduce((a,c)=>a+c.weight,0), got=checks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
-  return {score:Math.round(got/total*100),parsed:p,checks,brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
+  return {score:Math.min(Math.round(got/total*100),checks.some(c=>c.status==='fail'&&c.severity==='critical')?CRITICAL_SCORE_CAP:100),parsed:p,checks,critical:checks.filter(c=>c.status==='fail'&&c.severity==='critical'),brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
 }
 
@@ -442,17 +546,17 @@ const listAllFiles=dir=>walk(dir,e=>e.isFile());
 const posixRel=(dir,f)=>relative(dir,f).split(sep).join('/');
 
 export const READINESS_GROUPS={
-  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','favicon','favicon-sizes'],
+  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','hreflang-reciprocal','js-rendering','favicon','favicon-sizes'],
   Content:['title','title-length','meta-description','meta-description-length','h1','heading-order','image-alt','image-dimensions','word-count','internal-links','duplicate-titles','duplicate-descriptions'],
   Authority:['external-links','open-graph','twitter-card'],
   'AI-search':['llms-txt','schema','schema-types'],
 };
 export const ENGINE_GROUPS={
-  Google:['indexable','robots-txt','robots-crawlers','sitemap','canonical','viewport','https','schema','page-weight','render-blocking'],
+  Google:['indexable','robots-txt','robots-crawlers','sitemap','canonical','viewport','https','schema','page-weight','render-blocking','js-rendering'],
   'Bing family (Bing, Yahoo, DuckDuckGo, Ecosia)':['indexable','robots-txt','robots-crawlers','sitemap','canonical','title','meta-description'],
   Yandex:['indexable','robots-txt','robots-crawlers','sitemap','canonical','lang','hreflang'],
   Baidu:['indexable','robots-txt','robots-crawlers','sitemap','title','meta-description','lang','hreflang'],
-  'AI answers (ChatGPT, Perplexity, Gemini, Copilot)':['llms-txt','schema','schema-types','heading-order','word-count','robots-crawlers'],
+  'AI answers (ChatGPT, Perplexity, Gemini, Copilot)':['llms-txt','schema','schema-types','heading-order','word-count','robots-crawlers','js-rendering'],
 };
 function groupScores(checks,groups){
   const out={};
@@ -465,6 +569,16 @@ function groupScores(checks,groups){
 }
 export const rankingReadiness=checks=>groupScores(checks,READINESS_GROUPS);
 export const engineReadiness=checks=>groupScores(checks,ENGINE_GROUPS);
+
+export function criticalSummary(pages,siteChecks=[]){
+  const byId=new Map();
+  const add=(c,page)=>{if(c.status!=='fail'||c.severity!=='critical')return;
+    const cur=byId.get(c.id)||{...c,pages:0,affectedPages:[]};cur.pages++;
+    if(page&&cur.affectedPages.length<5)cur.affectedPages.push(page);byId.set(c.id,cur);};
+  for(const pg of pages)for(const c of pg.checks)add(c,pg.path);
+  for(const c of siteChecks)add(c,null);
+  return [...byId.values()];
+}
 
 // Multi-page audit of a site folder. Cap: first 100 HTML pages.
 export async function auditSite(dir,{base=null,cap=100}={}){
@@ -482,7 +596,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
     const url=cleanBase?`${cleanBase}/${urlPath}`:null;
     const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet,target:dir,base:cleanBase,fixTarget:dir});
     return {path:pagePath,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:r.brokenLinks,
-      title:r.parsed.title,description:r.parsed.description};
+      hreflangs:r.parsed.hreflangs,title:r.parsed.title,description:r.parsed.description};
   });
   const dupes=key=>{
     const map=new Map();
@@ -493,35 +607,42 @@ export async function auditSite(dir,{base=null,cap=100}={}){
   const duplicateTitles=dupes('title'), duplicateDescriptions=dupes('description');
   const brokenLinks=pages.flatMap(pg=>pg.brokenLinks.map(href=>({page:pg.path,href})));
   const siteChecks=[
-    C('duplicate-titles',5,duplicateTitles.length===0,
+    C('duplicate-titles',6,duplicateTitles.length===0,
       duplicateTitles.length?duplicateTitles.map(d=>`"${d.value}" on ${d.pages.join(', ')}`).join('; '):'all titles unique',
       'Give every page a unique title.'),
-    C('duplicate-descriptions',5,duplicateDescriptions.length===0,
+    C('duplicate-descriptions',4,duplicateDescriptions.length===0,
       duplicateDescriptions.length?duplicateDescriptions.map(d=>`same description on ${d.pages.join(', ')}`).join('; '):'all descriptions unique',
       'Give every page a unique meta description.'),
-    C('broken-internal-links',5,brokenLinks.length===0,
+    C('broken-internal-links',7,brokenLinks.length===0,
       brokenLinks.length?brokenLinks.map(b=>`${b.page} -> ${b.href}`).join('; '):'all internal links resolve',
       'Fix or remove internal links that point to pages that do not exist.'),
   ];
+  const reciprocal=hreflangReciprocal(pages);
+  if(reciprocal.hasHreflang)siteChecks.push(C('hreflang-reciprocal',5,reciprocal.issues.length===0,
+    reciprocal.issues.length?reciprocal.issues.join('; '):`all audited alternates link back and x-default is present${reciprocal.unverified?` (${reciprocal.unverified} alternate(s) outside the audited pages, unverified)`:''}`,
+    'Put the identical full hreflang set (including x-default) on every language version so each version links back to the others.'));
+  for(const c of siteChecks)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
   attachSolutions(siteChecks,{base:cleanBase,target:dir,fixTarget:dir,broken:brokenLinks});
   const avg=pages.length?pages.reduce((a,p)=>a+p.score,0)/pages.length:0;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
-  const score=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const rawScore=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const score=criticalSummary(pages,siteChecks).length?Math.min(rawScore,CRITICAL_SCORE_CAP):rawScore;
   const fixCounts=new Map();
   for(const pg of pages)for(const f of pg.topFixes){
-    const cur=fixCounts.get(f.id)||{...f,pages:0};cur.pages++;fixCounts.set(f.id,cur);}
+    const cur=fixCounts.get(f.id)||{...f,pages:0,affectedPages:[]};cur.pages++;
+    if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
   const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
   const allChecks=[...pages.flatMap(pg=>pg.checks),...siteChecks];
-  return {site:true,score,pageCount:pages.length,totalPages:allPages.length,capped:allPages.length>cap,
+  return {site:true,score,critical:criticalSummary(pages,siteChecks),pageCount:pages.length,totalPages:allPages.length,capped:allPages.length>cap,
     readiness:rankingReadiness(allChecks),engines:engineReadiness(allChecks),
     pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks,topFixes,
     checks:siteChecks};
 }
 
-const BN={title:'টাইটেল','title-length':'টাইটেলের দৈর্ঘ্য','meta-description':'মেটা ডেসক্রিপশন','meta-description-length':'মেটা ডেসক্রিপশনের দৈর্ঘ্য',canonical:'ক্যানোনিকাল লিংক','canonical-match':'ক্যানোনিকাল মিল',viewport:'মোবাইল ভিউপোর্ট',lang:'ভাষা (lang)','open-graph':'সোশ্যাল শেয়ার (Open Graph)','twitter-card':'Twitter কার্ড',h1:'প্রধান হেডিং (H1)','heading-order':'হেডিংয়ের ক্রম','image-alt':'ছবির alt টেক্সট','image-dimensions':'ছবির width/height',schema:'Schema ডেটা','robots-txt':'robots.txt',sitemap:'sitemap.xml','llms-txt':'llms.txt (AI সার্চ)',favicon:'ফেভিকন',indexable:'সার্চে দেখানো যাবে কিনা',https:'HTTPS','broken-internal-links':'ভাঙা ভেতরের লিংক','duplicate-titles':'একই টাইটেল বারবার','duplicate-descriptions':'একই ডেসক্রিপশন বারবার','page-weight':'পেজের ওজন','render-blocking':'রেন্ডার-ব্লকিং স্ক্রিপ্ট',hreflang:'hreflang ভাষা টার্গেটিং','favicon-sizes':'ফেভিকনের সাইজ','schema-types':'Schema টাইপ','word-count':'শব্দ সংখ্যা (পাতলা কনটেন্ট)','internal-links':'ভেতরের লিংক','external-links':'বাইরের লিংক','robots-crawlers':'robots.txt-এ ক্রলার ব্লক'};
+const BN={title:'টাইটেল','title-length':'টাইটেলের দৈর্ঘ্য','meta-description':'মেটা ডেসক্রিপশন','meta-description-length':'মেটা ডেসক্রিপশনের দৈর্ঘ্য',canonical:'ক্যানোনিকাল লিংক','canonical-match':'ক্যানোনিকাল মিল',viewport:'মোবাইল ভিউপোর্ট',lang:'ভাষা (lang)','open-graph':'সোশ্যাল শেয়ার (Open Graph)','twitter-card':'Twitter কার্ড',h1:'প্রধান হেডিং (H1)','heading-order':'হেডিংয়ের ক্রম','image-alt':'ছবির alt টেক্সট','image-dimensions':'ছবির width/height',schema:'Schema ডেটা','robots-txt':'robots.txt',sitemap:'sitemap.xml','llms-txt':'llms.txt (AI সার্চ)',favicon:'ফেভিকন',indexable:'সার্চে দেখানো যাবে কিনা',https:'HTTPS','broken-internal-links':'ভাঙা ভেতরের লিংক','duplicate-titles':'একই টাইটেল বারবার','duplicate-descriptions':'একই ডেসক্রিপশন বারবার','page-weight':'পেজের ওজন','render-blocking':'রেন্ডার-ব্লকিং স্ক্রিপ্ট',hreflang:'hreflang ভাষা টার্গেটিং','favicon-sizes':'ফেভিকনের সাইজ','schema-types':'Schema টাইপ','word-count':'শব্দ সংখ্যা (পাতলা কনটেন্ট)','internal-links':'ভেতরের লিংক','external-links':'বাইরের লিংক','robots-crawlers':'robots.txt-এ ক্রলার ব্লক','js-rendering':'JavaScript রেন্ডারিং সতর্কতা','hreflang-reciprocal':'hreflang পারস্পরিক লিংক'};
 
 
 
@@ -545,10 +666,16 @@ function solutionBlock(c,indent='   '){
   if(!c.solution)return '';
   const steps=(c.steps||[]).map((st,i)=>`${indent}${i+1}. ${st}`).join('\n');
   return `\n${indent}- **Problem:** ${c.problem||c.detail}`
+    +(c.evidence?`\n${indent}- **Evidence:** ${c.evidence}${c.affectedPages&&c.affectedPages.length?` (affected: ${c.affectedPages.join(', ')}${c.pages>c.affectedPages.length?', …':''})`:''}`:'')
     +`\n${indent}- **Solution** — copy-paste this:\n\n\`\`\`${c.solutionLang||'text'}\n${c.solution}\n\`\`\``
     +(steps?`\n${indent}- **Steps:**\n${steps}`:'')
     +(c.command?`\n${indent}- **Or let Ranklume apply it** (dry-run first, approve, then --write):\n\n\`\`\`bash\n${c.command}\n\`\`\``:'')
     +(c.verify?`\n${indent}- **Verify:** ${c.verify}`:'');
+}
+function renderCritical(result){
+  const crit=result.critical||[];
+  if(!crit.length)return '';
+  return `## 🔴 Critical warnings — fix these first\n\n${crit.map(c=>`- **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''}: ${c.detail}\n  - **Evidence:** ${c.evidence||c.detail}`).join('\n')}\n\n_These can hide your pages from search entirely, whatever the score says._\n\n`;
 }
 function renderFixes(result){
   if(!result.topFixes.length)return 'Nothing to fix. 🎉';
@@ -562,7 +689,8 @@ function renderProblemSolution(result){
   if(result.site){
     const byId=new Map();
     for(const pg of result.pages)for(const c of pg.checks)if(c.status==='fail'){
-      const cur=byId.get(c.id)||{...c,pages:0};cur.pages++;byId.set(c.id,cur);}
+      const cur=byId.get(c.id)||{...c,pages:0,affectedPages:[]};cur.pages++;
+      if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);byId.set(c.id,cur);}
     for(const c of result.siteChecks)if(c.status==='fail'&&!byId.has(c.id))byId.set(c.id,{...c,pages:result.pageCount});
     failed=[...byId.values()].sort((a,b)=>b.weight-a.weight);
   }else failed=result.checks.filter(c=>c.status==='fail');
@@ -587,12 +715,12 @@ export function renderReport(result,target,lang='en'){
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
@@ -600,7 +728,7 @@ export function renderHtmlReport(result,target){
   const barColor=v=>v==null?'#9ca3af':v>=80?'#16a34a':v>=50?'#d97706':'#dc2626';
   const barHtml=v=>`<div class="bar" role="img" aria-label="${v==null?'no score':v+' percent'}"><div class="bar-fill" style="width:${v==null?0:v}%;background:${barColor(v)}"></div></div>`;
   const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}</td></tr>`).join('');
-  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Ranklume apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
+  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Ranklume apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
   const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
   const failedById=new Map();
   const collect=(checks,pages)=>{for(const c of checks)if(c.status==='fail'){const cur=failedById.get(c.id)||{...c,pages:0};cur.pages+=pages;failedById.set(c.id,cur);}};
@@ -640,6 +768,7 @@ footer{color:#6b7280;font-size:14px}.bar{background:#e5e7eb;border-radius:999px;
 </style></head><body><main>
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
 <div style="flex:1;min-width:240px"><h1>Ranklume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
+${(result.critical&&result.critical.length)?`<div class="card" style="border-color:#dc2626"><h2 style="color:#dc2626;margin-top:0">🔴 Critical warnings — fix these first</h2><ul>${result.critical.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages>1?` (${c.pages} pages)`:''}: ${escapeHtml(c.detail)}<br><span class="muted">Evidence: ${escapeHtml(c.evidence||c.detail)}</span></li>`).join('')}</ul><p class="muted">These can hide your pages from search entirely, whatever the score says.</p></div>`:''}
 <div class="card">${body}
 <h2>Ranking readiness</h2>
 <table><thead><tr><th>Area</th><th>Score</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
@@ -672,7 +801,7 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
     const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,target:baseUrl,base:origin});
     let path;try{path=new URL(url).pathname;}catch{path=url;}
     return {path,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:[],
-      title:r.parsed.title,description:r.parsed.description};
+      hreflangs:r.parsed.hreflangs,title:r.parsed.title,description:r.parsed.description};
   });
   if(!pages.length)throw new Error(`Could not fetch any page from ${baseUrl}`);
   const dupes=key=>{
@@ -683,26 +812,33 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
   };
   const duplicateTitles=dupes('title'),duplicateDescriptions=dupes('description');
   const siteChecks=[
-    C('duplicate-titles',5,duplicateTitles.length===0,
+    C('duplicate-titles',6,duplicateTitles.length===0,
       duplicateTitles.length?duplicateTitles.map(d=>`"${d.value}" on ${d.pages.join(', ')}`).join('; '):'all titles unique',
       'Give every page a unique title.'),
-    C('duplicate-descriptions',5,duplicateDescriptions.length===0,
+    C('duplicate-descriptions',4,duplicateDescriptions.length===0,
       duplicateDescriptions.length?duplicateDescriptions.map(d=>`same description on ${d.pages.join(', ')}`).join('; '):'all descriptions unique',
       'Give every page a unique meta description.'),
   ];
+  const reciprocal=hreflangReciprocal(pages);
+  if(reciprocal.hasHreflang)siteChecks.push(C('hreflang-reciprocal',5,reciprocal.issues.length===0,
+    reciprocal.issues.length?reciprocal.issues.join('; '):`all audited alternates link back and x-default is present${reciprocal.unverified?` (${reciprocal.unverified} alternate(s) outside the audited pages, unverified)`:''}`,
+    'Put the identical full hreflang set (including x-default) on every language version so each version links back to the others.'));
+  for(const c of siteChecks)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
   attachSolutions(siteChecks,{base:origin,target:baseUrl});
   const avg=pages.reduce((a,p)=>a+p.score,0)/pages.length;
   const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
   const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
-  const score=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const rawScore=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const score=criticalSummary(pages,siteChecks).length?Math.min(rawScore,CRITICAL_SCORE_CAP):rawScore;
   const fixCounts=new Map();
   for(const pg of pages)for(const f of pg.topFixes){
-    const cur=fixCounts.get(f.id)||{...f,pages:0};cur.pages++;fixCounts.set(f.id,cur);}
+    const cur=fixCounts.get(f.id)||{...f,pages:0,affectedPages:[]};cur.pages++;
+    if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
   const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
   const allChecks=[...pages.flatMap(pg=>pg.checks),...siteChecks];
-  return {site:true,remote:true,score,pageCount:pages.length,totalPages,capped:totalPages>cap,
+  return {site:true,remote:true,score,critical:criticalSummary(pages,siteChecks),pageCount:pages.length,totalPages,capped:totalPages>cap,
     readiness:rankingReadiness(allChecks),engines:engineReadiness(allChecks),
     pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks:[],topFixes,checks:siteChecks};
 }
@@ -727,8 +863,8 @@ export {basename};
 // CSV report (opens in Excel/Sheets): one row per check instance.
 const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
 export function renderCsvReport(result,target){
-  const rows=[['target','page','score','check','status','detail','problem','why','impact','effort','solution','verify']];
-  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.detail,c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'']);};
+  const rows=[['target','page','score','check','status','severity','detail','evidence','problem','why','impact','effort','solution','verify']];
+  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.severity||'',c.detail,c.evidence||'',c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'']);};
   if(result.site){for(const p of result.pages)push(p.path,p.score,p.checks);push('(site-wide)',result.score,result.siteChecks);}
   else push('',result.score,result.checks);
   return rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
