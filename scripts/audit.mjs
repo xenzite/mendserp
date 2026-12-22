@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { writeFile, stat } from 'node:fs/promises';
-import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport } from './lib/seo.mjs';
+import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport, renderCsvReport } from './lib/seo.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--concurrency 8] [--json] [--out report.md] [--html report.html] [--base https://example.com] [--lang bn]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--concurrency 8] [--json] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
 const base=flagVal('--base');
 let result;
 if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
@@ -18,6 +18,8 @@ if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
   result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null});
 }
 const htmlOut=flagVal('--html');
+const csvOut=flagVal('--csv');
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target));
 if(htmlOut)await writeFile(htmlOut,renderHtmlReport(result,target));
 if(args.includes('--json')){
   console.log(JSON.stringify({target,...result},null,2));

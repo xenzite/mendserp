@@ -13,7 +13,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.5.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.5.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.6.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.6.0"/></a>
 </p>
 
 <p>
@@ -123,10 +123,21 @@ Full per-tool setup: **[docs/INSTALL.md](docs/INSTALL.md)** — then just ask yo
 
 ---
 
+## ✦ 25 specialist agents
+
+Ranklume ships **25 specialist agents** in [`agents/`](agents/README.md) — each with one job, no filler duplicates (Core Web Vitals + page speed merge into `seo-performance`, hreflang + multilingual into `seo-international`, AI citation into `seo-geo`). Every agent runs the audit first, leads with the **visual percent summary**, then reports **Problem → Why → Solution code → Steps 1-2-3 → Verify**. Only `seo-fixer` edits, dry-run first, with your approval.
+
+`seo-technical` · `seo-content` · `seo-schema` · `seo-geo` · `seo-performance` · `seo-local` · `seo-ecommerce` · `seo-international` · `seo-backlinks` · `seo-fixer` · `seo-keyword` · `seo-competitor` · `seo-images` · `seo-video` · `seo-news` · `seo-app-store` · `seo-accessibility` · `seo-security` · `seo-analytics` · `seo-conversion` · `seo-internal-linking` · `seo-duplicate-content` · `seo-redirects` · `seo-mobile` · `seo-crawl-indexing`
+
+Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (or `~/.claude/agents/` for all projects), then ask for a specialist by name — full guide in [agents/README.md](agents/README.md). Other AIs can follow any agent file as a prompt.
+
+---
+
 ## ✦ Features
 
 | Area | What Ranklume does |
 | --- | --- |
+| 25 specialist agents | Technical, content, schema, GEO/AI-search, performance, local, e-commerce, international, backlinks, fixer, keyword, competitor, images, video, news, app-store, accessibility, security, analytics, conversion, internal linking, duplicate content, redirects, mobile, crawl/indexing — see [agents/README.md](agents/README.md) |
 | SEO audit | 30 checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity, schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
 | Auto-fix | Deterministic fixes applied for you: viewport, canonical, Open Graph/Twitter tags from your existing title and description, `lang` — dry-run plan first, `--write` to apply |

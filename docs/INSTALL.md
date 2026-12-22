@@ -53,6 +53,27 @@ Clone the repo into your project; Windsurf reads `.windsurf/rules/ranklume.md`, 
 
 Copy [examples/github-action.yml](../examples/github-action.yml) into your repository as `.github/workflows/seo-audit.yml`, set `SITE_DIR`, `BASE_URL` and `MIN_SCORE`, and every push gets an SEO audit with Markdown/HTML/JSON reports uploaded as artifacts.
 
+## Specialist agents (25)
+
+Ranklume includes 25 specialist agents in `agents/` (technical, content,
+schema, GEO/AI-search, performance, local, e-commerce, international,
+backlinks, fixer, keyword, competitor, images, video, news, app-store,
+accessibility, security, analytics, conversion, internal linking, duplicate
+content, redirects, mobile, crawl/indexing).
+
+Claude Code, per project:
+
+```bash
+mkdir -p .claude/agents
+cp agents/seo-*.md .claude/agents/
+```
+
+Or for all your projects: `cp agents/seo-*.md ~/.claude/agents/`. Verify with
+`/agents` in Claude Code, then ask e.g. *"Use the seo-geo agent on my site"*.
+Other AIs: reference an agent file in your prompt, e.g. *"Follow
+agents/seo-technical.md and audit https://example.com"*. Full index:
+[agents/README.md](../agents/README.md).
+
 ## Ranking on every engine
 
 After installing, ask your agent to use the `seo-rank` skill, or read

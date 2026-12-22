@@ -291,3 +291,14 @@ test('v0.5: visual percentage bars in Markdown and HTML',async()=>{
   assert.match(html,/class="bar"/); assert.match(html,/bar-fill" style="width:\d+%/);
   assert.match(html,/Overall score: <strong>\d+%<\/strong>/);
 });
+
+test('csv report + drift compare',async()=>{
+  const {renderCsvReport,compareReports,renderDrift}=await import('../scripts/lib/seo.mjs');
+  const bad=await auditSite(join(root,'test/fixtures/multi-site'),{base:'https://example.com'});
+  const csv=renderCsvReport(bad,'multi');
+  assert.match(csv,/"target","page","score","check"/); assert.match(csv,/"canonical","fail"/);
+  const good={score:100,checks:[{id:'canonical',status:'pass'}]};
+  const d=compareReports(bad,good);
+  assert.ok(d.delta>0); assert.ok(d.fixed.includes('canonical')); assert.equal(d.regressed.length,0);
+  assert.match(renderDrift(d),/drift report/); assert.match(renderDrift(d),/▲ improved/);
+});

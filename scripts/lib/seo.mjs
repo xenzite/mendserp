@@ -723,3 +723,28 @@ export async function loadTarget(target){
   return {html,dir,file,isDir:st.isDirectory(),robotsTxt,sitemap,llmsTxt};
 }
 export {basename};
+
+// CSV report (opens in Excel/Sheets): one row per check instance.
+const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+export function renderCsvReport(result,target){
+  const rows=[['target','page','score','check','status','detail','problem','why','impact','effort','solution','verify']];
+  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.detail,c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'']);};
+  if(result.site){for(const p of result.pages)push(p.path,p.score,p.checks);push('(site-wide)',result.score,result.siteChecks);}
+  else push('',result.score,result.checks);
+  return rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
+}
+
+// Drift: compare two audit JSON results (baseline vs current).
+export function compareReports(before,after){
+  const failIds=r=>{const s=new Map();const add=cs=>{for(const c of cs||[])if(c.status==='fail')s.set(c.id,(s.get(c.id)||0)+1);};
+    if(r.site){for(const p of r.pages||[])add(p.checks);add(r.siteChecks);}else add(r.checks);return s;};
+  const b=failIds(before),a=failIds(after);
+  const fixed=[...b.keys()].filter(id=>!a.has(id));
+  const regressed=[...a.keys()].filter(id=>!b.has(id));
+  const stillFailing=[...a.keys()].filter(id=>b.has(id));
+  return {scoreBefore:before.score,scoreAfter:after.score,delta:after.score-before.score,fixed,regressed,stillFailing};
+}
+export function renderDrift(d){
+  const arrow=d.delta>0?'▲ improved':d.delta<0?'▼ regressed':'■ unchanged';
+  return `# Ranklume drift report\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\n## Fixed (${d.fixed.length})\n${d.fixed.map(id=>`- ✅ ${id}`).join('\n')||'- none'}\n\n## New problems (${d.regressed.length})\n${d.regressed.map(id=>`- ❌ ${id} — re-run the audit for Problem → Solution A-Z steps`).join('\n')||'- none'}\n\n## Still failing (${d.stillFailing.length})\n${d.stillFailing.map(id=>`- ⚠️ ${id}`).join('\n')||'- none'}\n`;
+}
