@@ -13,7 +13,9 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.6.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.6.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.7.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.7.0"/></a>
+<a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
+<a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
 
 <p>
@@ -28,7 +30,7 @@
 
 </div>
 
-Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+Most SEO tools hand you a long report and leave the work to you. Ranklume is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, backed by **31 skills** and **25 specialist agents**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
 <div align="center">
 
@@ -91,6 +93,14 @@ node scripts/audit.mjs https://example.com
 node scripts/audit.mjs https://example.com --crawl   # whole live site via sitemap, pages fetched in parallel
 node scripts/audit.mjs ./my-site --base https://example.com
 node scripts/audit.mjs ./my-site --base https://example.com --html report.html
+node scripts/audit.mjs ./my-site --base https://example.com --csv report.csv  # spreadsheet-ready CSV report
+
+# Drift: save a baseline, compare later — what got fixed, what regressed
+node scripts/audit.mjs https://example.com --crawl --json > baseline.json
+node scripts/drift.mjs baseline.json current.json
+
+# IndexNow: tell Bing/Yandex-family engines a URL changed (dry-run unless --write)
+node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY
 
 # See the fix plan (writes nothing)
 node scripts/fix.mjs ./my-site --base https://example.com
@@ -107,7 +117,7 @@ python3 python/ranklume.py ./my-site --json
 
 ## ✦ Install in your AI tool
 
-Each tool gets its native instruction file, all pointing at the same skills: `seo-quick`, `seo-fix`, `seo-schema`, `seo-geo`, `seo-rank`.
+Each tool gets its native instruction file, all pointing at the same **31 skills** in [`skills/`](skills/) and **25 specialist agents** in [`agents/`](agents/README.md).
 
 | AI tool | Instruction file |
 | --- | --- |
@@ -120,6 +130,16 @@ Each tool gets its native instruction file, all pointing at the same skills: `se
 | Any AI / no AI | Plain CLI — `node scripts/audit.mjs <url\|dir>` |
 
 Full per-tool setup: **[docs/INSTALL.md](docs/INSTALL.md)** — then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
+
+---
+
+## ✦ 31 skills
+
+Ranklume ships **31 skills** in [`skills/`](skills/) — one focused playbook per SEO job, from a 60-second audit to drift monitoring after every deploy. Every skill leads with the **visual percent summary**, then **Problem → Why → Solution code → Steps 1-2-3 → Verify**, and never guarantees rankings.
+
+`seo-accessibility` · `seo-ai-citation` · `seo-analytics` · `seo-backlinks` · `seo-competitor` · `seo-content` · `seo-drift` · `seo-duplicate` · `seo-ecommerce` · `seo-fix` · `seo-geo` · `seo-hreflang` · `seo-images` · `seo-internal-links` · `seo-keywords` · `seo-local` · `seo-mobile` · `seo-news` · `seo-performance` · `seo-plan` · `seo-programmatic` · `seo-quick` · `seo-rank` · `seo-redirects` · `seo-schema` · `seo-security` · `seo-sitemap` · `seo-social-meta` · `seo-technical` · `seo-video` · `seo-voice`
+
+Ask your agent in plain words — *"check my hreflang"*, *"compare me with a competitor"*, *"did this deploy break SEO?"* — and it picks the matching skill. Highlights: `seo-quick` (fast audit), `seo-fix` (safe auto-fix), `seo-drift` (baseline compare), `seo-geo` + `seo-ai-citation` (AI answers), `seo-rank` (every search engine).
 
 ---
 
@@ -137,6 +157,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 
 | Area | What Ranklume does |
 | --- | --- |
+| 31 skills | One playbook per job — audit, fix, schema, GEO/AI citation, keywords, competitor, hreflang, sitemap, social meta, voice, programmatic, drift and more; see [`skills/`](skills/) |
 | 25 specialist agents | Technical, content, schema, GEO/AI-search, performance, local, e-commerce, international, backlinks, fixer, keyword, competitor, images, video, news, app-store, accessibility, security, analytics, conversion, internal linking, duplicate content, redirects, mobile, crawl/indexing — see [agents/README.md](agents/README.md) |
 | SEO audit | 30 checks scored out of 100: title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity, schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
@@ -147,6 +168,9 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | Schema.org | Validates JSON-LD; fix mode writes a `suggested-schema.json` WebSite/Organization skeleton from your existing site name for review — never injected automatically |
 | Ranking readiness | Every report groups scores into **Technical / Content / Authority / AI-search** plus **per-engine readiness** for Google, the Bing family (Bing, Yahoo, DuckDuckGo, Ecosia), Yandex, Baidu and AI answers (ChatGPT, Perplexity, Gemini, Copilot) |
 | Ranking playbook | [docs/RANKING-PLAYBOOK.md](docs/RANKING-PLAYBOOK.md) + `seo-rank` skill: keyword intent, E-E-A-T, Core Web Vitals, per-engine submission (Search Console, Bing Webmaster, Yandex Webmaster, Baidu Ziyuan, IndexNow), robots.txt crawler choices, hreflang, honest backlinks, local SEO, GEO/AEO, 30-60-90 day plan |
+| CSV report | `--csv report.csv` writes one row per check — opens in Excel/Sheets, ready for clients, tickets or CI artifacts |
+| Drift / baseline compare | Save an audit as a dated baseline (`--json > baseline.json`), then `node scripts/drift.mjs baseline.json current.json` shows score movement, fixed checks, new regressions and still-failing items — exit code `1` on regression, CI-friendly |
+| IndexNow submit | `node scripts/indexnow.mjs <url> --key YOUR_KEY` notifies Bing/Yandex-family engines that a URL changed; dry-run by default, `--write` to submit, key stays yours (flag or `INDEXNOW_KEY`) |
 | Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
 | Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
@@ -196,6 +220,12 @@ Only deterministic, safe things: viewport, canonical, Open Graph/Twitter tags bu
 
 **What does the report actually tell me?**
 Not just a score: the report opens with visual percentage bars, then every failed check shows the problem, why it matters, the exact copy-paste solution code, numbered steps for beginners, and how to verify — plus the exact fix command for anything Ranklume can apply itself. It ends with **Your next 3 steps**.
+
+**Can I track SEO over time or share results with a client?**
+Yes. Save a baseline with `--json > baseline.json`, re-audit later, and `scripts/drift.mjs` compares them — fixed, regressed and still-failing checks with before/after percent bars. For clients and spreadsheets, `--csv report.csv` exports every check as a row.
+
+**How do I tell search engines a page changed?**
+`node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY` submits the URL via IndexNow (Bing/Yandex family). It is a dry-run unless you add `--write`, and it needs your own IndexNow key file hosted on your domain — see [docs/COMMANDS.md](docs/COMMANDS.md).
 
 **What language is the report in?**
 Plain English by default; add `--lang bn` for an optional Bangla summary section.

@@ -1,0 +1,208 @@
+# Ranklume commands
+
+Everything runs locally. No API keys, no account, no dependencies.
+Requirements: Node.js 20 or newer for the main edition, or Python 3 for the
+Python edition (audit only). Run commands from the Ranklume folder unless a
+path says otherwise. In Claude Code, replace `scripts/` with
+`${CLAUDE_PLUGIN_ROOT}/scripts/`.
+
+> A score is a checklist result, not a ranking guarantee. No command here can
+> promise a position, traffic, indexing, or an AI citation.
+
+## Audit — `scripts/audit.mjs`
+
+```bash
+node scripts/audit.mjs <url|file|dir> [options]
+```
+
+The target decides the mode:
+
+| Target | What happens |
+|---|---|
+| `https://example.com/page` | Fetches that one page, plus `/robots.txt`, `/sitemap.xml`, `/llms.txt` from the same origin |
+| `https://example.com --crawl` | Reads the live `sitemap.xml`, fetches up to 100 listed pages in parallel, scores the site |
+| `./index.html` | Audits one local file |
+| `./dist` (a folder) | Audits every `.html` page in the folder (first 100), with site-wide duplicate and broken-internal-link checks |
+
+Options:
+
+| Flag | Meaning |
+|---|---|
+| `--base https://example.com` | Production base URL. Enables canonical-match and HTTPS checks for local files/folders, and correct fix commands in the report |
+| `--crawl` | Whole live site via its sitemap (URL targets only) |
+| `--concurrency 8` | Pages fetched at once while crawling (default 8; lower it for fragile hosting) |
+| `--json` | Machine-readable output for agents, scripts, and dated baselines |
+| `--out report.md` | Write the Markdown report to a file instead of printing it |
+| `--html report.html` | Also write a standalone HTML report (visual bars included) |
+| `--csv report.csv` | Also write a CSV of checks (spreadsheet/CI friendly) |
+| `--lang bn` | Add a Bangla summary section (check names translated; fix steps stay in the report) |
+
+Examples:
+
+```bash
+# One live page
+node scripts/audit.mjs https://example.com/products/wallet
+
+# Whole live site
+node scripts/audit.mjs https://example.com --crawl
+
+# Local build folder, with the real domain so canonicals can be checked
+node scripts/audit.mjs ./dist --base https://example.com --out report.md --html report.html
+
+# Dated baseline for drift comparison (see the seo-drift skill)
+node scripts/audit.mjs https://example.com --crawl --json > baseline-2026-12-22.json
+```
+
+Every report starts with a **visual percent summary** (overall score,
+Technical / Content / Authority / AI-search readiness, per-engine readiness),
+then top fixes, then each failed check as **Problem → Why → Solution code →
+Steps → Verify**, then your next 3 steps.
+
+Exit codes: `0` when the audit ran (even if the score is low — a low score is
+a finding, not a crash), `2` when no target was given. A target that does not
+exist or a crawl that cannot fetch any page fails with an error message.
+
+## Safe fix — `scripts/fix.mjs`
+
+```bash
+node scripts/fix.mjs <file|dir> [--base https://example.com] [--write]
+```
+
+**Dry-run by default.** Without `--write` it prints the plan and changes
+nothing. Review the plan, then re-run with `--write` to apply.
+
+What it can do, deterministically, from facts already on the page:
+
+- Add missing head tags to the entry page (`index.html` in a folder):
+  viewport, canonical (needs `--base`), `og:title` / `og:description` copied
+  from your existing title/meta description, `og:type`, `twitter:card`,
+  and `lang="en"` if `<html>` has no language (change it if your site is not
+  English).
+- Create `robots.txt`, `sitemap.xml` (needs `--base`; built from the
+  folder's HTML pages), and a starter `llms.txt` — **only if they do not
+  already exist**. Existing files are never overwritten.
+- Write `suggested-schema.json`, a WebSite/Organization JSON-LD skeleton built
+  from your existing site name and `--base` URL, for you to review and add
+  yourself. Ranklume never injects schema into a page automatically.
+
+What it refuses to invent (reported as `MANUAL`): meta descriptions,
+`og:image`, image alt text, schema facts. Those need your real content —
+follow the Problem → Solution steps in the audit report.
+
+Notes: for a folder target, head-tag fixes apply to `index.html`; apply the
+same tags to your templates so every page benefits. Work on a branch and read
+the diff before deploying.
+
+## Drift — `scripts/drift.mjs`
+
+Compare a saved baseline audit with a newer one: what got fixed, what
+regressed. This is how you prove a deploy did not break SEO.
+
+```bash
+node scripts/audit.mjs https://example.com --crawl --json > baseline.json
+# ... deploy / wait a month ...
+node scripts/audit.mjs https://example.com --crawl --json > current.json
+node scripts/drift.mjs baseline.json current.json          # human report
+node scripts/drift.mjs baseline.json current.json --json   # machine output
+```
+
+Use the identical audit target and flags for both files, or the comparison
+measures scope change, not drift. Exit code is `1` when anything regressed
+(so CI can fail the build), `0` when clean, `2` on missing arguments. See
+the `seo-drift` skill for triage order.
+
+## IndexNow — `scripts/indexnow.mjs`
+
+Tell Bing/Yandex-family engines that specific URLs changed, instead of
+waiting for the next crawl. **Dry-run by default.**
+
+```bash
+node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY
+node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY --write
+```
+
+- Needs your own IndexNow key, with the key file live at
+  `https://<your-host>/<key>.txt` (see indexnow.org). The key can also come
+  from the `INDEXNOW_KEY` environment variable; `--key-location` overrides
+  the key-file URL. Never commit or share the key.
+- Without `--write` it prints the payload it would POST (key hidden) and
+  sends nothing. With `--write`, `200`/`202` means accepted.
+- Ping only URLs that actually changed. Acceptance is not indexing, and
+  indexing is not ranking.
+
+## Benchmark — `scripts/benchmark.mjs`
+
+```bash
+node scripts/benchmark.mjs [--iterations 2000]
+```
+
+Times the local audit engine on synthetic pages. Useful when contributing;
+not needed for normal SEO work.
+
+## Python edition — `python/ranklume.py`
+
+```bash
+python3 python/ranklume.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
+python3 python/ranklume.py --version
+```
+
+Standard-library only. It runs the core audit checks and prints the same
+style of report (visual summary, Problem → Solution steps). The Node edition
+is the full-featured one (crawl mode, HTML report, fix script, wider check
+set); use Python where Node is unavailable.
+
+## npm shortcuts
+
+From the repo root (`package.json` scripts):
+
+```bash
+npm run audit -- ./dist --base https://example.com
+npm run fix -- ./dist --base https://example.com        # dry-run
+npm test                                                 # node --test
+npm run benchmark
+```
+
+## Skills (for AI coding agents)
+
+Skills live in `skills/<name>/SKILL.md`. Each one tells an agent when to use
+it, which commands to run, to show the visual percent summary first, and to
+report every finding as Problem → Why → Solution → Steps → Verify — with no
+ranking guarantees. There are 31:
+
+| Skill | Use it for |
+|---|---|
+| `seo-quick` | Fast audit of a URL, file, or folder |
+| `seo-fix` | Apply deterministic fixes safely (dry-run first) |
+| `seo-schema` | Schema.org JSON-LD: add or validate |
+| `seo-geo` | AI-search readiness (llms.txt, crawler access) |
+| `seo-rank` | Ranking plan across Google, Bing family, Yandex, Baidu, AI answers |
+| `seo-technical` | Crawlability, indexability, canonicals, blockers |
+| `seo-content` | Intent, titles, headings, depth, E-E-A-T signals |
+| `seo-local` | LocalBusiness schema, NAP consistency, maps/reviews |
+| `seo-ecommerce` | Product/category pages, price/stock schema honesty |
+| `seo-images` | Alt text, dimensions, formats, lazy loading |
+| `seo-sitemap` | sitemap.xml creation, hygiene, submission |
+| `seo-hreflang` | Multilingual targeting, reciprocal hreflang |
+| `seo-backlinks` | Honest link earning, toxic-link triage |
+| `seo-competitor` | Side-by-side audit comparison and gap list |
+| `seo-plan` | Prioritised 30-60-90 day action plan |
+| `seo-keywords` | Keyword/intent mapping, cannibalisation fixes |
+| `seo-performance` | Page weight, render-blocking, Core Web Vitals basics |
+| `seo-mobile` | Viewport, tap targets, mobile-first parity |
+| `seo-accessibility` | Headings, alt, link text, labels, contrast |
+| `seo-security` | HTTPS, mixed content, headers, hacked-site triage |
+| `seo-analytics` | Search Console/Bing setup, honest measurement |
+| `seo-video` | VideoObject schema, transcripts, watch pages |
+| `seo-news` | Article schema, author/date honesty, freshness |
+| `seo-voice` | Spoken-answer structure, FAQ, local voice queries |
+| `seo-programmatic` | Template pages at scale without thin content |
+| `seo-internal-links` | Hubs, orphans, anchors, broken-link repair |
+| `seo-duplicate` | Duplicate titles/descriptions/pages, variants |
+| `seo-redirects` | 301 maps, chains, migration safety |
+| `seo-social-meta` | Open Graph / Twitter card share previews |
+| `seo-ai-citation` | Being cited by AI answers, crawler choices |
+| `seo-drift` | Dated baselines and regression diffing after deploys |
+
+Install routes per agent (Claude Code, Codex, Cursor, Gemini CLI, Copilot,
+Windsurf, plain CLI) are in [INSTALL.md](INSTALL.md). The ranking playbook
+the skills point to is [RANKING-PLAYBOOK.md](RANKING-PLAYBOOK.md).
