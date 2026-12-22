@@ -1,6 +1,6 @@
-# Ranklume specialist agents — 25
+# Fixlume specialist agents — 25
 
-Twenty-five specialist agents, each with one job, all built on the same Ranklume
+Twenty-five specialist agents, each with one job, all built on the same Fixlume
 rules: run the audit first, **visual percent summary first**, then every finding
 as **Problem → Why → Solution code → Steps 1-2-3 → Verify**, ending with your
 next 3 steps. Honest always — a score is a checklist result, **not a ranking
@@ -48,9 +48,9 @@ in `seo-geo`, robots/sitemap depth in `seo-crawl-indexing`.
 From your project root, copy the agents into `.claude/agents/`:
 
 ```bash
-git clone https://github.com/xenzite/ranklume
+git clone https://github.com/xenzite/fixlume
 mkdir -p .claude/agents
-cp ranklume/agents/seo-*.md .claude/agents/
+cp fixlume/agents/seo-*.md .claude/agents/
 ```
 
 Then ask Claude Code, for example: *"Use the seo-technical agent to audit my
@@ -61,13 +61,13 @@ specialist by its description. Verify with `/agents` inside Claude Code.
 
 ```bash
 mkdir -p ~/.claude/agents
-cp ranklume/agents/seo-*.md ~/.claude/agents/
+cp fixlume/agents/seo-*.md ~/.claude/agents/
 ```
 
 ### Any other AI (Codex, Cursor, Gemini CLI, Copilot, Windsurf)
 
 These tools read `AGENTS.md` / their native instruction file, which already
-points at the Ranklume skills and scripts. To use a specialist, paste or
+points at the Fixlume skills and scripts. To use a specialist, paste or
 reference the agent file in your prompt, e.g. *"Follow agents/seo-geo.md and
 audit https://example.com"*. The agent prompts are plain Markdown and work
 with any AI that can run shell commands.

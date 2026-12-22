@@ -19,7 +19,7 @@ test('bad site scores low with top fixes',async()=>{
   assert.match(renderReport(r,'bad'),/Top fixes/);
 });
 test('fix dry-run writes nothing, --write improves score and is idempotent',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-'));
   await cp(join(root,'test/fixtures/bad-site'),dir,{recursive:true});
   const before=await readFile(join(dir,'index.html'),'utf8');
   const dry=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com']);
@@ -79,7 +79,7 @@ test('multi-page audit: per-page + site score, duplicates, broken links',async()
 });
 
 test('multi-page audit caps at 100 pages',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-cap-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-cap-'));
   const {writeFile}=await import('node:fs/promises');
   for(let i=0;i<105;i++)await writeFile(join(dir,`p${i}.html`),`<html lang="en"><head><title>Page number ${i} title</title></head><body><h1>Page ${i}</h1></body></html>`);
   const r=await auditSite(dir);
@@ -97,16 +97,16 @@ test('HTML report is self-contained and escaped',async()=>{
 });
 
 test('audit CLI: folder is multi-page, --html writes report',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-html-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-html-'));
   const htmlPath=join(dir,'report.html');
   const {stdout}=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/multi-site'),'--base','https://example.com','--html',htmlPath,'--json']);
   const parsed=JSON.parse(stdout);
   assert.equal(parsed.site,true); assert.equal(parsed.pageCount,2);
-  assert.match(await readFile(htmlPath,'utf8'),/Ranklume SEO report/);
+  assert.match(await readFile(htmlPath,'utf8'),/Fixlume SEO report/);
 });
 
 test('fix writes suggested-schema.json only, never injects schema or alt',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-schema-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-schema-'));
   await cp(join(root,'test/fixtures/bad-site'),dir,{recursive:true});
   await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);
   const schema=JSON.parse(await readFile(join(dir,'suggested-schema.json'),'utf8'));
@@ -340,7 +340,7 @@ test('v0.8 JS-rendering shell detection per framework, SSR passes',()=>{
 });
 
 test('v0.8 hreflang reciprocal + x-default + self-reference',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-hreflang-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-hreflang-'));
   const {writeFile,mkdir}=await import('node:fs/promises');
   await mkdir(join(dir,'bn'));
   const page=(title,alts)=>`<html lang="en"><head><title>${title} page title here</title>${alts}</head><body><h1>${title}</h1></body></html>`;
@@ -368,7 +368,7 @@ test('v0.8 hreflang reciprocal + x-default + self-reference',async()=>{
 });
 
 test('v0.8 fix applies to every page with per-file diff, idempotent',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'ranklume-fixall-'));
+  const dir=await mkdtemp(join(tmpdir(),'fixlume-fixall-'));
   const {writeFile,mkdir}=await import('node:fs/promises');
   await mkdir(join(dir,'blog'));
   await writeFile(join(dir,'index.html'),'<html><head><title>Home Page Title</title></head><body><h1>Home</h1></body></html>');

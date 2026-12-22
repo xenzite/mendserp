@@ -9,7 +9,7 @@ The site generates many similar pages (city × service, product variants, direct
 
 **Ask for first:** The dataset behind the pages, how many URLs exist, and what unique information each page can honestly show.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `duplicate-titles`, `duplicate-descriptions`, `title`, `meta-description`, `word-count`, `canonical`, `indexable`, `internal-links`, `sitemap`.
+- **Fixlume audit checks:** `duplicate-titles`, `duplicate-descriptions`, `title`, `meta-description`, `word-count`, `canonical`, `indexable`, `internal-links`, `sitemap`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Per-page data uniqueness, demand per combination, crawl/index coverage by section, internal-link depth, doorway-page risk, dataset freshness.
 

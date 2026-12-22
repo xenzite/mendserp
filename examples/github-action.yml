@@ -1,4 +1,4 @@
-# Example: audit your site with Ranklume on every push.
+# Example: audit your site with Fixlume on every push.
 # Copy this file to .github/workflows/seo-audit.yml in YOUR repository,
 # then set SITE_DIR to your built site folder (for example ".", "dist" or "public")
 # and BASE_URL to your real site URL.
@@ -23,12 +23,12 @@ jobs:
         with:
           node-version: 20
 
-      - name: Get Ranklume
-        run: git clone --depth 1 https://github.com/xenzite/ranklume "$RUNNER_TEMP/ranklume"
+      - name: Get Fixlume
+        run: git clone --depth 1 https://github.com/xenzite/fixlume "$RUNNER_TEMP/fixlume"
 
       - name: Run SEO audit
         run: |
-          node "$RUNNER_TEMP/ranklume/scripts/audit.mjs" "$SITE_DIR" \
+          node "$RUNNER_TEMP/fixlume/scripts/audit.mjs" "$SITE_DIR" \
             --base "$BASE_URL" --out seo-report.md --html seo-report.html --json \
             | tee seo-report.json
 
@@ -45,5 +45,5 @@ jobs:
       - name: Fail if score is below the minimum
         run: |
           score=$(node -e "console.log(JSON.parse(require('fs').readFileSync('seo-report.json','utf8')).score)")
-          echo "Ranklume score: $score/100 (minimum $MIN_SCORE)"
+          echo "Fixlume score: $score/100 (minimum $MIN_SCORE)"
           test "$score" -ge "$MIN_SCORE"

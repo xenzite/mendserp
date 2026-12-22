@@ -4,7 +4,7 @@
     "url": "https://github.com/xenzite"
   },
   "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Fast zero-setup audit, safe deterministic fixes, plain-English reports. Works with Claude Code, Codex, Cursor, Gemini CLI, Copilot, Windsurf, or plain CLI.",
-  "homepage": "https://github.com/xenzite/ranklume",
+  "homepage": "https://github.com/xenzite/fixlume",
   "keywords": [
     "seo",
     "claude-code",
@@ -26,7 +26,7 @@
     "python"
   ],
   "license": "MIT",
-  "name": "ranklume",
-  "repository": "https://github.com/xenzite/ranklume",
-  "version": "0.8.0"
+  "name": "fixlume",
+  "repository": "https://github.com/xenzite/fixlume",
+  "version": "0.8.1"
 }

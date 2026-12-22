@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ranklume benchmark — how fast is the audit, really?
+// Fixlume benchmark — how fast is the audit, really?
 // Measures fixture audits in-process (no network), so numbers reflect parsing +
 // checks + report rendering, not your internet connection.
 // Usage: node scripts/benchmark.mjs [--iterations 2000]
@@ -37,7 +37,7 @@ const good=await readFile(join(root,'test/fixtures/good-site/index.html'),'utf8'
 const bad=await readFile(join(root,'test/fixtures/bad-site/index.html'),'utf8');
 const kb=n=>`${(Buffer.byteLength(n)/1024).toFixed(1)} KB`;
 
-console.log(`Ranklume benchmark — Node ${process.version}, zero dependencies, no network`);
+console.log(`Fixlume benchmark — Node ${process.version}, zero dependencies, no network`);
 console.log(`Fixtures: good-site/index.html (${kb(good)}), bad-site/index.html (${kb(bad)}), multi-site (2 pages)\n`);
 
 bench('auditHtml good fixture',1,()=>auditHtml(good,{url:'https://example.com/'}));

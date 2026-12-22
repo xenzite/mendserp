@@ -7,9 +7,9 @@ description: "Honest link earning and toxic-link triage: relevance, anchors, ref
 ## When to use
 The site has few links, a competitor outranks it on authority, or spammy links appeared and the user is worried.
 
-**Ask for first:** Site URL, main competitors, and any link export the user has (Search Console Links report is free). Ranklume cannot see the link graph — say so plainly.
+**Ask for first:** Site URL, main competitors, and any link export the user has (Search Console Links report is free). Fixlume cannot see the link graph — say so plainly.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `external-links`, `open-graph`, `twitter-card` (Authority bar), plus target-page `indexable`, `canonical-match`, `broken-internal-links`.
+- **Fixlume audit checks:** `external-links`, `open-graph`, `twitter-card` (Authority bar), plus target-page `indexable`, `canonical-match`, `broken-internal-links`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Referring domains, link relevance and placement, anchor distribution, competitor link gaps, brand mentions without links, link velocity and lost links — all from console/third-party exports, not the audit.
 

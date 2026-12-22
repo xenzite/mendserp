@@ -8,16 +8,16 @@ General first aid, before anything below:
 
 ```bash
 node --version          # must be 20 or newer
-pwd                     # run commands from the Ranklume folder, or use full paths
+pwd                     # run commands from the Fixlume folder, or use full paths
 node scripts/audit.mjs  # prints usage and exits 2 — that is expected with no target
 ```
 
 ## `node: command not found` or a syntax error on startup
 
-- **Why:** Node is missing or older than 20; Ranklume uses modern JavaScript
+- **Why:** Node is missing or older than 20; Fixlume uses modern JavaScript
   (ES modules, top-level `await`, built-in `fetch`).
 - **Solution:** Install Node 20+ from nodejs.org, or use the Python edition
-  for audits: `python3 python/ranklume.py <url|file|dir>`.
+  for audits: `python3 python/fixlume.py <url|file|dir>`.
 - **Verify:** `node --version` prints `v20.x` or higher, then the audit runs.
 
 ## `ENOENT` / "no such file or directory"
@@ -73,7 +73,7 @@ node scripts/audit.mjs  # prints usage and exits 2 — that is expected with no 
 
 ## `canonical-match` fails on a local folder audit
 
-- **Why:** Without `--base`, Ranklume cannot know the production URL a local
+- **Why:** Without `--base`, Fixlume cannot know the production URL a local
   file will live at, so canonicals pointing at the real domain look
   "mismatched" or the check is skipped.
 - **Solution:** Add the production base:
@@ -86,7 +86,7 @@ node scripts/audit.mjs  # prints usage and exits 2 — that is expected with no 
   the entry page, creating missing robots.txt / sitemap.xml / llms.txt, a
   schema skeleton file). Everything needing real content — meta descriptions,
   `og:image`, alt text, schema facts, unblocking a crawler in an existing
-  robots.txt — is `MANUAL` by design. Ranklume never invents content and
+  robots.txt — is `MANUAL` by design. Fixlume never invents content and
   never overwrites existing robots/sitemap/llms files.
 - **Steps:** 1. Read the `MANUAL` lines in the fix output. 2. Follow each
   failed check's Problem → Solution steps in the audit report.
@@ -178,4 +178,4 @@ node scripts/audit.mjs  # prints usage and exits 2 — that is expected with no 
 Open an issue with: your OS, `node --version`, the exact command, the target
 type (URL/file/folder — no passwords or private URLs), and the full error or
 the relevant report section. Never paste API keys, tokens, or credentials
-into an issue; Ranklume needs none of them.
+into an issue; Fixlume needs none of them.

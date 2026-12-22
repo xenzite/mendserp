@@ -1,6 +1,6 @@
-# How Ranklume scores your site
+# How Fixlume scores your site
 
-Ranklume's score is a **deterministic checklist result**: the same HTML always
+Fixlume's score is a **deterministic checklist result**: the same HTML always
 produces the same score, in both the Node and Python editions. It is not a
 ranking guarantee, and it never will be — no tool can promise a position on
 Google, Bing, Yandex, Baidu or in AI answers.
@@ -71,7 +71,7 @@ disagree with us in the open. If a weight looks wrong, open an issue.
 
 ## Honest limits
 
-- Ranklume reads the **served HTML**. The `js-rendering` check warns when a
+- Fixlume reads the **served HTML**. The `js-rendering` check warns when a
   page looks like an empty JavaScript shell (near-zero words + an empty
   `#root`/`#__next`-style container + script bundles), with framework-specific
   fixes for Next.js, Nuxt, Astro, Angular and Vite SPAs — but it does not

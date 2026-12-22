@@ -1,4 +1,4 @@
-# Ranklume SEO report
+# Fixlume SEO report
 
 Target: `test/fixtures/bad-site`  
 **Site score: 51/100** across 1 page
@@ -45,7 +45,7 @@ AI answers     ███████████░░░░░░░░░ 53%
 <meta name="description" content="[One or two sentences that sell the click: what this page offers and why it is worth visiting.]">
 ```
    - **Steps:**
-   1. Write 1-2 sentences (50-160 characters) that sell the click — Ranklume will not invent this for you.
+   1. Write 1-2 sentences (50-160 characters) that sell the click — Fixlume will not invent this for you.
    2. Open the page file (usually `index.html` or your template/layout file).
    3. Find the closing `</head>` tag and paste the code just above it.
    4. Replace anything in [brackets] with your own real text or URL, then save and deploy.
@@ -53,7 +53,7 @@ AI answers     ███████████░░░░░░░░░ 53%
 node scripts/audit.mjs test/fixtures/bad-site
 2. **canonical** — Add a canonical link to the preferred URL.
    - **Why:** A canonical tells search engines which URL is the real one, so duplicate versions do not split your ranking.
-   - Impact: **high** · Effort: **auto (Ranklume can fix it)**
+   - Impact: **high** · Effort: **auto (Fixlume can fix it)**
    - **Problem:** canonical: missing
    - **Evidence:** index.html — observed: missing (affected: index.html)
    - **Solution** — copy-paste this:
@@ -65,7 +65,7 @@ node scripts/audit.mjs test/fixtures/bad-site
    1. Open the page file (usually `index.html` or your template/layout file).
    2. Find the closing `</head>` tag and paste the code just above it.
    3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
-   - **Or let Ranklume apply it** (dry-run first, approve, then --write):
+   - **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -126,7 +126,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 node scripts/audit.mjs test/fixtures/bad-site
 5. **sitemap** — Add sitemap.xml and reference it in robots.txt.
    - **Why:** A sitemap helps search engines discover every page, especially new or deep ones.
-   - Impact: **high** · Effort: **auto (Ranklume can fix it)**
+   - Impact: **high** · Effort: **auto (Fixlume can fix it)**
    - **Problem:** sitemap: missing
    - **Evidence:** index.html — observed: missing (affected: index.html)
    - **Solution** — copy-paste this:
@@ -144,7 +144,7 @@ node scripts/audit.mjs test/fixtures/bad-site
    3. Replace anything in [brackets], save, and deploy.
    4. List every important page URL, one <url> block each.
    5. Add the line `Sitemap: https://example.com/sitemap.xml` to robots.txt, and submit the sitemap in Google Search Console and Bing Webmaster Tools.
-   - **Or let Ranklume apply it** (dry-run first, approve, then --write):
+   - **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -154,7 +154,7 @@ node scripts/fix.mjs test/fixtures/bad-site --base https://example.com --write  
 node scripts/audit.mjs test/fixtures/bad-site
 6. **viewport** — Add a responsive viewport meta tag.
    - **Why:** Without a viewport tag your page renders tiny on phones, and most visitors are on phones.
-   - Impact: **high** · Effort: **auto (Ranklume can fix it)**
+   - Impact: **high** · Effort: **auto (Fixlume can fix it)**
    - **Problem:** viewport: missing
    - **Evidence:** index.html — observed: missing (affected: index.html)
    - **Solution** — copy-paste this:
@@ -166,7 +166,7 @@ node scripts/audit.mjs test/fixtures/bad-site
    1. Open the page file (usually `index.html` or your template/layout file).
    2. Find the closing `</head>` tag and paste the code just above it.
    3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
-   - **Or let Ranklume apply it** (dry-run first, approve, then --write):
+   - **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -176,7 +176,7 @@ node scripts/fix.mjs test/fixtures/bad-site --base https://example.com --write  
 node scripts/audit.mjs test/fixtures/bad-site
 7. **open-graph** — Add og:title, og:description and og:image.
    - **Why:** Open Graph tags control how your link looks when shared; missing tags mean ugly, click-killing previews.
-   - Impact: **medium** · Effort: **auto (Ranklume can fix it)**
+   - Impact: **medium** · Effort: **auto (Fixlume can fix it)**
    - **Problem:** open-graph: missing
    - **Evidence:** index.html — observed: missing (affected: index.html)
    - **Solution** — copy-paste this:
@@ -193,7 +193,7 @@ node scripts/audit.mjs test/fixtures/bad-site
    2. Find the closing `</head>` tag and paste the code just above it.
    3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
    4. The og:image must be a real, publicly reachable image URL (1200x630 px works best).
-   - **Or let Ranklume apply it** (dry-run first, approve, then --write):
+   - **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -215,7 +215,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 ```
    - **Steps:**
    1. 1 image(s) on this page have no alt text. Open the page file and find each <img> tag.
-   2. Add alt="..." describing that exact image (Ranklume will not invent alt text for you).
+   2. Add alt="..." describing that exact image (Fixlume will not invent alt text for you).
    3. Save and deploy.
    - **Verify:** Re-run the audit and check that `image-alt` now passes:
 node scripts/audit.mjs test/fixtures/bad-site
@@ -242,7 +242,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 node scripts/audit.mjs test/fixtures/bad-site
 10. **robots-txt** — Add robots.txt (allow crawling, point to sitemap).
    - **Why:** robots.txt tells crawlers what they may index and where your sitemap lives.
-   - Impact: **medium** · Effort: **auto (Ranklume can fix it)**
+   - Impact: **medium** · Effort: **auto (Fixlume can fix it)**
    - **Problem:** robots-txt: missing
    - **Evidence:** index.html — observed: missing (affected: index.html)
    - **Solution** — copy-paste this:
@@ -257,7 +257,7 @@ Sitemap: https://example.com/sitemap.xml
    1. Create a new file named `robots.txt` in your site root (the same folder as your home page, so it is served at `/robots.txt`).
    2. Paste the content above into it exactly as shown.
    3. Replace anything in [brackets], save, and deploy.
-   - **Or let Ranklume apply it** (dry-run first, approve, then --write):
+   - **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -279,7 +279,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 <meta name="description" content="[One or two sentences that sell the click: what this page offers and why it is worth visiting.]">
 ```
 - **Steps:**
-1. Write 1-2 sentences (50-160 characters) that sell the click — Ranklume will not invent this for you.
+1. Write 1-2 sentences (50-160 characters) that sell the click — Fixlume will not invent this for you.
 2. Open the page file (usually `index.html` or your template/layout file).
 3. Find the closing `</head>` tag and paste the code just above it.
 4. Replace anything in [brackets] with your own real text or URL, then save and deploy.
@@ -300,7 +300,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 1. Open the page file (usually `index.html` or your template/layout file).
 2. Find the closing `</head>` tag and paste the code just above it.
 3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -382,7 +382,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 3. Replace anything in [brackets], save, and deploy.
 4. List every important page URL, one <url> block each.
 5. Add the line `Sitemap: https://example.com/sitemap.xml` to robots.txt, and submit the sitemap in Google Search Console and Bing Webmaster Tools.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -405,7 +405,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 1. Open the page file (usually `index.html` or your template/layout file).
 2. Find the closing `</head>` tag and paste the code just above it.
 3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -433,7 +433,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 2. Find the closing `</head>` tag and paste the code just above it.
 3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
 4. The og:image must be a real, publicly reachable image URL (1200x630 px works best).
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -456,7 +456,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 ```
 - **Steps:**
 1. 1 image(s) on this page have no alt text. Open the page file and find each <img> tag.
-2. Add alt="..." describing that exact image (Ranklume will not invent alt text for you).
+2. Add alt="..." describing that exact image (Fixlume will not invent alt text for you).
 3. Save and deploy.
 - **Verify:** Re-run the audit and check that `image-alt` now passes:
 node scripts/audit.mjs test/fixtures/bad-site
@@ -500,7 +500,7 @@ Sitemap: https://example.com/sitemap.xml
 1. Create a new file named `robots.txt` in your site root (the same folder as your home page, so it is served at `/robots.txt`).
 2. Paste the content above into it exactly as shown.
 3. Replace anything in [brackets], save, and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -593,7 +593,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 1. Open the page file and find the opening <html> tag at the very top.
 2. Add lang="en" (or your real language code, e.g. "bn" for Bangla, "es" for Spanish) as shown.
 3. Save and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -634,7 +634,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 1. Open the page file (usually `index.html` or your template/layout file).
 2. Find the closing `</head>` tag and paste the code just above it.
 3. Replace anything in [brackets] with your own real text or URL, then save and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -663,7 +663,7 @@ node scripts/audit.mjs test/fixtures/bad-site
 1. Create a new file named `llms.txt` in your site root (the same folder as your home page, so it is served at `/llms.txt`).
 2. Paste the content above into it exactly as shown.
 3. Replace anything in [brackets], save, and deploy.
-- **Or let Ranklume apply it** (dry-run first, approve, then --write):
+- **Or let Fixlume apply it** (dry-run first, approve, then --write):
 
 ```bash
 node scripts/fix.mjs test/fixtures/bad-site --base https://example.com          # dry-run: shows the plan, writes nothing
@@ -753,7 +753,7 @@ _On-page signals only: real authority comes from earned links, reviews and conte
 
 ## Your next 3 steps
 1. Fix **meta-description** — Write a meta description that sells the click.
-2. Let Ranklume fix **canonical** — Add a canonical link to the preferred URL.
+2. Let Fixlume fix **canonical** — Add a canonical link to the preferred URL.
 3. Fix **h1** — Use exactly one descriptive h1.
 
-_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._
+_Generated by Fixlume. A score is a checklist result, not a ranking guarantee._

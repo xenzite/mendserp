@@ -1,6 +1,6 @@
-# Ranklume — instructions for AI coding agents
+# Fixlume — instructions for AI coding agents
 
-Ranklume is a universal SEO audit-and-fix toolkit. It works with any AI coding agent (Codex, Cursor, Gemini CLI, Copilot, Windsurf, Claude Code) and as a plain CLI. No API keys, no dependencies, Node ≥ 20.
+Fixlume is a universal SEO audit-and-fix toolkit. It works with any AI coding agent (Codex, Cursor, Gemini CLI, Copilot, Windsurf, Claude Code) and as a plain CLI. No API keys, no dependencies, Node ≥ 20.
 
 ## How to use it
 

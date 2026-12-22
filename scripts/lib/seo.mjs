@@ -1,4 +1,4 @@
-// Ranklume core — original, zero-dependency SEO checks.
+// Fixlume core — original, zero-dependency SEO checks.
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, dirname, basename, relative, resolve, sep } from 'node:path';
 
@@ -132,21 +132,21 @@ export const FIX_HELP={
   'word-count':{why:'Very thin pages rarely satisfy search intent; depth that answers the query fully is what earns rankings and AI citations.',impact:'high',effort:'manual'},
   'internal-links':{why:'Internal links spread authority, help crawlers discover pages, and guide visitors to your important content.',impact:'high',effort:'manual'},
   'external-links':{why:'Linking to credible sources supports your claims (E-E-A-T) and helps engines place your page in its topic neighbourhood.',impact:'low',effort:'manual'},
-  'js-rendering':{why:'Ranklume reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.',impact:'high',effort:'manual'},
+  'js-rendering':{why:'Fixlume reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.',impact:'high',effort:'manual'},
   'hreflang-reciprocal':{why:'Google only honours hreflang sets that link back to each other (reciprocal) and include an x-default fallback; one-way annotations are ignored.',impact:'medium',effort:'manual'},
   'robots-crawlers':{why:'If robots.txt blocks Googlebot, Bingbot, YandexBot or Baiduspider, that engine cannot index you at all — no ranking is possible there.',impact:'high',effort:'manual'},
 };
 export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps search engines and AI assistants understand your page.',impact:'medium',effort:'manual'})});
 export const nextSteps=result=>result.topFixes.slice(0,3).map((c,i)=>
-  `${i+1}. ${c.effort==='auto'?'Let Ranklume fix':'Fix'} **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}`);
+  `${i+1}. ${c.effort==='auto'?'Let Fixlume fix':'Fix'} **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}`);
 
 // ---- Problem -> Solution -------------------------------------------------
 // Every failed check carries: problem (what is wrong, with your own values),
 // solution (exact copy-paste snippet built from your title/description/URL),
 // steps (numbered, beginner plain English: where to paste, what to change),
 // verify (how to prove it worked) and, for auto-fixable checks, the exact
-// Ranklume fix command. Placeholders in [brackets] are the only parts you
-// must replace with your own real content — Ranklume never invents it.
+// Fixlume fix command. Placeholders in [brackets] are the only parts you
+// must replace with your own real content — Fixlume never invents it.
 const escAttr=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 const trimTo=(s,max)=>{if(!s||s.length<=max)return s||'';const cut=s.slice(0,max-1);return cut.slice(0,cut.lastIndexOf(' ')>0?cut.lastIndexOf(' '):max-1).trim()+'…';};
 const originOf=u=>{try{return u?new URL(u).origin:null;}catch{return null;}};
@@ -188,7 +188,7 @@ export function solutionFor(check,ctx={}){
         `Count the characters (aim 10-60), then: ${verifyAudit}`);
     }
     case 'meta-description': return S(`<meta name="description" content="${escAttr(desc)}">`,'html',
-      ['Write 1-2 sentences (50-160 characters) that sell the click — Ranklume will not invent this for you.',...HEAD_STEPS]);
+      ['Write 1-2 sentences (50-160 characters) that sell the click — Fixlume will not invent this for you.',...HEAD_STEPS]);
     case 'meta-description-length': {
       const now=p.description||'';
       const suggestion=now.length>160?trimTo(now,160):`${now} [Add one short benefit or call to action.]`;
@@ -231,7 +231,7 @@ export function solutionFor(check,ctx={}){
        'Save and deploy.']);
     case 'image-alt': return S('<!-- Give every image alt text that describes it. Example: -->\n<img src="[your-image.jpg]" alt="[Describe this image in a few words]">\n<!-- Decorative images only: alt="" -->','html',
       [`${p.imagesNoAlt||'Some'} image(s) on this page have no alt text. Open the page file and find each <img> tag.`,
-       'Add alt="..." describing that exact image (Ranklume will not invent alt text for you).',
+       'Add alt="..." describing that exact image (Fixlume will not invent alt text for you).',
        'Save and deploy.']);
     case 'image-dimensions': return S('<!-- Add the real width and height of each image (in pixels): -->\n<img src="[your-image.jpg]" alt="[description]" width="[1200]" height="[630]">','html',
       [`${p.imagesNoDimensions||'Some'} image(s) have no width/height, so the page jumps while they load.`,
@@ -669,7 +669,7 @@ function solutionBlock(c,indent='   '){
     +(c.evidence?`\n${indent}- **Evidence:** ${c.evidence}${c.affectedPages&&c.affectedPages.length?` (affected: ${c.affectedPages.join(', ')}${c.pages>c.affectedPages.length?', …':''})`:''}`:'')
     +`\n${indent}- **Solution** — copy-paste this:\n\n\`\`\`${c.solutionLang||'text'}\n${c.solution}\n\`\`\``
     +(steps?`\n${indent}- **Steps:**\n${steps}`:'')
-    +(c.command?`\n${indent}- **Or let Ranklume apply it** (dry-run first, approve, then --write):\n\n\`\`\`bash\n${c.command}\n\`\`\``:'')
+    +(c.command?`\n${indent}- **Or let Fixlume apply it** (dry-run first, approve, then --write):\n\n\`\`\`bash\n${c.command}\n\`\`\``:'')
     +(c.verify?`\n${indent}- **Verify:** ${c.verify}`:'');
 }
 function renderCritical(result){
@@ -679,7 +679,7 @@ function renderCritical(result){
 }
 function renderFixes(result){
   if(!result.topFixes.length)return 'Nothing to fix. 🎉';
-  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - **Why:** ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}**${solutionBlock(c)}`).join('\n');
+  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - **Why:** ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Fixlume can fix it)':'manual (needs your content)'}**${solutionBlock(c)}`).join('\n');
 }
 // Every failed check (not just the top 10), Problem -> Solution. Site reports
 // group repeats by check id and say how many pages are affected; the JSON
@@ -705,7 +705,7 @@ function renderReadiness(result){
   return `## Ranking readiness\n\n| Area | Score |\n|---|---|\n${rows}\n${engines}\n_On-page signals only: real authority comes from earned links, reviews and content quality — see docs/RANKING-PLAYBOOK.md. No score guarantees a top position on any engine._\n\n`;
 }
 function renderNextSteps(result){
-  if(!result.topFixes.length)return '## Your next 3 steps\n1. Nothing urgent — re-run Ranklume after your next content change to keep it that way.\n';
+  if(!result.topFixes.length)return '## Your next 3 steps\n1. Nothing urgent — re-run Fixlume after your next content change to keep it that way.\n';
   return `## Your next 3 steps\n${nextSteps(result).join('\n')}\n`;
 }
 
@@ -715,12 +715,12 @@ export function renderReport(result,target,lang='en'){
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Fixlume SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Fixlume. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Ranklume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Ranklume. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Fixlume SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Fixlume. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
@@ -728,14 +728,14 @@ export function renderHtmlReport(result,target){
   const barColor=v=>v==null?'#9ca3af':v>=80?'#16a34a':v>=50?'#d97706':'#dc2626';
   const barHtml=v=>`<div class="bar" role="img" aria-label="${v==null?'no score':v+' percent'}"><div class="bar-fill" style="width:${v==null?0:v}%;background:${barColor(v)}"></div></div>`;
   const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}</td></tr>`).join('');
-  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Ranklume apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
-  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Ranklume can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
+  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Fixlume apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
+  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Fixlume can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
   const failedById=new Map();
   const collect=(checks,pages)=>{for(const c of checks)if(c.status==='fail'){const cur=failedById.get(c.id)||{...c,pages:0};cur.pages+=pages;failedById.set(c.id,cur);}};
   if(result.site){for(const pg of result.pages)collect(pg.checks,1);collect(result.siteChecks.filter(c=>!failedById.has(c.id)),result.pageCount);}
   else collect(result.checks,1);
   const problemSolution=failedById.size?`<h2>Problem → Solution (every failed check)</h2>${[...failedById.values()].sort((a,b)=>b.weight-a.weight).map(c=>`<h3>✗ ${escapeHtml(c.id)}${c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''}</h3><p><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><span class="muted">Why: ${escapeHtml(c.why||'')}</span></p>${solutionHtml(c).replace(/^<br><strong>Problem:<\/strong>[^<]*/,'')}`).join('')}`:'';
-  const steps=result.topFixes.length?nextSteps(result).map(s=>`<li>${escapeHtml(s.replace(/^\d+\. /,'').replace(/\*\*/g,''))}</li>`).join(''):'<li>Nothing urgent — re-run Ranklume after your next content change.</li>';
+  const steps=result.topFixes.length?nextSteps(result).map(s=>`<li>${escapeHtml(s.replace(/^\d+\. /,'').replace(/\*\*/g,''))}</li>`).join(''):'<li>Nothing urgent — re-run Fixlume after your next content change.</li>';
   const body=result.site?`
     <h2>Pages (${result.pageCount}${result.capped?` of ${result.totalPages}`:''})</h2>
     <table><thead><tr><th>Score</th><th>Page</th><th>Top issues</th></tr></thead><tbody>
@@ -748,7 +748,7 @@ export function renderHtmlReport(result,target){
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ranklume SEO report — ${escapeHtml(target)}</title>
+<title>Fixlume SEO report — ${escapeHtml(target)}</title>
 <style>
 :root{color-scheme:light dark}
 body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7fb;color:#111827}
@@ -767,7 +767,7 @@ ol{line-height:1.65;padding-left:22px}pre{background:#0b1020;color:#e5e7eb;borde
 footer{color:#6b7280;font-size:14px}.bar{background:#e5e7eb;border-radius:999px;height:14px;overflow:hidden;min-width:120px}.bar-fill{height:100%;border-radius:999px}@media(prefers-color-scheme:dark){.bar{background:#26304f}}
 </style></head><body><main>
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
-<div style="flex:1;min-width:240px"><h1>Ranklume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
+<div style="flex:1;min-width:240px"><h1>Fixlume SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
 ${(result.critical&&result.critical.length)?`<div class="card" style="border-color:#dc2626"><h2 style="color:#dc2626;margin-top:0">🔴 Critical warnings — fix these first</h2><ul>${result.critical.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages>1?` (${c.pages} pages)`:''}: ${escapeHtml(c.detail)}<br><span class="muted">Evidence: ${escapeHtml(c.evidence||c.detail)}</span></li>`).join('')}</ul><p class="muted">These can hide your pages from search entirely, whatever the score says.</p></div>`:''}
 <div class="card">${body}
 <h2>Ranking readiness</h2>
@@ -776,7 +776,7 @@ ${(result.critical&&result.critical.length)?`<div class="card" style="border-col
 <table><thead><tr><th>Engine</th><th>Readiness</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.engines||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
 <p class="muted">On-page signals only — no score guarantees a top position on any engine.</p>
 <h2>Top fixes</h2><ol>${fixes}</ol>${problemSolution}<h2>Your next 3 steps</h2><ol>${steps}</ol></div>
-<footer>Generated by Ranklume. A score is a checklist result, not a ranking guarantee.</footer>
+<footer>Generated by Fixlume. A score is a checklist result, not a ranking guarantee.</footer>
 </main></body></html>
 `;
 }
@@ -882,5 +882,5 @@ export function compareReports(before,after){
 }
 export function renderDrift(d){
   const arrow=d.delta>0?'▲ improved':d.delta<0?'▼ regressed':'■ unchanged';
-  return `# Ranklume drift report\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\n## Fixed (${d.fixed.length})\n${d.fixed.map(id=>`- ✅ ${id}`).join('\n')||'- none'}\n\n## New problems (${d.regressed.length})\n${d.regressed.map(id=>`- ❌ ${id} — re-run the audit for Problem → Solution A-Z steps`).join('\n')||'- none'}\n\n## Still failing (${d.stillFailing.length})\n${d.stillFailing.map(id=>`- ⚠️ ${id}`).join('\n')||'- none'}\n`;
+  return `# Fixlume drift report\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\n## Fixed (${d.fixed.length})\n${d.fixed.map(id=>`- ✅ ${id}`).join('\n')||'- none'}\n\n## New problems (${d.regressed.length})\n${d.regressed.map(id=>`- ❌ ${id} — re-run the audit for Problem → Solution A-Z steps`).join('\n')||'- none'}\n\n## Still failing (${d.stillFailing.length})\n${d.stillFailing.map(id=>`- ⚠️ ${id}`).join('\n')||'- none'}\n`;
 }

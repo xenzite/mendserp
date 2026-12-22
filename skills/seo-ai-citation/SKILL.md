@@ -9,7 +9,7 @@ The user wants their site cited in AI answers, or asks whether to block GPTBot/P
 
 **Ask for first:** Site URL/folder, the facts the business wants quoted (services, area, prices), and the owner's stance on AI training vs AI search crawlers.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `llms-txt`, `schema`, `schema-types`, `robots-crawlers`, `heading-order`, `word-count`, `external-links`.
+- **Fixlume audit checks:** `llms-txt`, `schema`, `schema-types`, `robots-crawlers`, `heading-order`, `word-count`, `external-links`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Entity consistency across web profiles, citation presence in AI answers, fact accuracy when quoted, brand mention volume, original data/research worth citing.
 

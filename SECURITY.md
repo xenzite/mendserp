@@ -1,10 +1,10 @@
 # Security Policy
 
-Ranklume runs locally with Node ≥ 20, has zero dependencies, and needs no API keys or accounts. It only writes files when you run `scripts/fix.mjs` with `--write`, and it never overwrites existing `robots.txt`, `sitemap.xml`, or `llms.txt`.
+Fixlume runs locally with Node ≥ 20, has zero dependencies, and needs no API keys or accounts. It only writes files when you run `scripts/fix.mjs` with `--write`, and it never overwrites existing `robots.txt`, `sitemap.xml`, or `llms.txt`.
 
 ## Reporting a vulnerability
 
-If you find a security issue — for example, a way Ranklume could write outside the target directory, overwrite files it should not, or execute unexpected code — please report it privately instead of opening a public issue:
+If you find a security issue — for example, a way Fixlume could write outside the target directory, overwrite files it should not, or execute unexpected code — please report it privately instead of opening a public issue:
 
 - Email: xenzite@outlook.com
 - Or use GitHub's private vulnerability reporting on this repository, if enabled.

@@ -1,4 +1,4 @@
-# The Ranklume Ranking Playbook — every search engine, honestly
+# The Fixlume Ranking Playbook — every search engine, honestly
 
 Everything you need to compete for the top positions on **Google, Bing, Yahoo,
 DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
@@ -18,7 +18,7 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
   *learn* ("how to..."), *compare* ("best X for Y"), *buy* ("X price near me"),
   *go* (your brand name).
 - One page per intent. Two pages chasing the same query compete with each
-  other (Ranklume flags duplicate titles/descriptions for this reason).
+  other (Fixlume flags duplicate titles/descriptions for this reason).
 - Prefer specific, winnable phrases over one giant generic keyword. A small
   site wins "fresh sourdough delivery in Dhamrai" long before "bread".
 - Check the current top results: if they are all huge brands, pick a narrower
@@ -35,7 +35,7 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
 
 ## 3. Content depth and E-E-A-T
 
-- Answer the query completely. Thin pages (< 300 words, flagged by Ranklume)
+- Answer the query completely. Thin pages (< 300 words, flagged by Fixlume)
   rarely rank unless the intent is trivial. Depth means covering sub-questions,
   examples, prices, steps, mistakes — not repeating the keyword.
 - **Experience:** show first-hand proof (photos, results, process).
@@ -49,7 +49,7 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
 - Every important page should be reachable in ≤ 3 clicks from the homepage.
 - Link related pages with descriptive anchor text ("sourdough delivery
   options"), never "click here".
-- Fix broken internal links (Ranklume checks them) — they waste crawl budget
+- Fix broken internal links (Fixlume checks them) — they waste crawl budget
   and trust on every engine.
 - Add breadcrumbs on deep sites; mark them up with `BreadcrumbList` schema.
 
@@ -57,16 +57,16 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
 
 - Descriptive file names (`sourdough-loaf-dhaka.jpg`, not `IMG_2041.jpg`).
 - Real alt text describing the image (never keyword-stuffed, never invented
-  by a tool — Ranklume marks missing alt `MANUAL` for this reason).
+  by a tool — Fixlume marks missing alt `MANUAL` for this reason).
 - `width`/`height` on every image to prevent layout shift.
 - Compress and use modern formats (WebP/AVIF); lazy-load below the fold.
 
 ## 6. Core Web Vitals and page weight
 
-- Keep HTML lean (Ranklume warns above ~100 KB of HTML), compress responses
+- Keep HTML lean (Fixlume warns above ~100 KB of HTML), compress responses
   (gzip/brotli), and cache static assets.
 - No render-blocking scripts in `<head>`: use `defer`, `async`, or modules
-  (Ranklume checks this). Inline only critical CSS.
+  (Fixlume checks this). Inline only critical CSS.
 - Largest Contentful Paint: optimise the hero image/text. Cumulative Layout
   Shift: reserve space for images/ads. Interaction to Next Paint: keep
   JavaScript small and split.
@@ -75,7 +75,7 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
 
 ## 7. Mobile first
 
-- Responsive viewport meta (Ranklume checks it), readable font sizes,
+- Responsive viewport meta (Fixlume checks it), readable font sizes,
   tap targets ≥ 44px, no horizontal scrolling.
 - Most engines index the mobile version. If it is broken on a phone, it is
   broken for ranking.
@@ -86,7 +86,7 @@ DuckDuckGo, Brave, Ecosia, Yandex and Baidu**, plus AI answers from
   `LocalBusiness`, `FAQPage`, `HowTo`, `Recipe`, `Event`...
 - Only mark up facts visible on the page. Fake ratings/prices in schema are
   spam and can earn manual penalties.
-- Ranklume detects your schema types and writes a `suggested-schema.json`
+- Fixlume detects your schema types and writes a `suggested-schema.json`
   skeleton for review in fix mode — never injected automatically.
 
 ## 9. Submit and verify on every engine
@@ -117,7 +117,7 @@ Baidu Ziyuan.
 
 ## 10. robots.txt — who may crawl you
 
-Ranklume fails the `robots-crawlers` check if you block a major search
+Fixlume fails the `robots-crawlers` check if you block a major search
 crawler. A sane starting point:
 
 ```text
@@ -152,7 +152,7 @@ pages that must stay out of results but still be crawlable.
 
 - Multilingual site? Add `hreflang` alternates (`en`, `bn`, `ru`, `zh-cn`,
   `x-default`) with absolute URLs; every version must link back to all
-  others. Ranklume validates the codes.
+  others. Fixlume validates the codes.
 - Yandex and Baidu lean heavily on language/region signals: set the region
   in Yandex Webmaster, serve Chinese content for Baidu, and keep each
   language on its own URL (never auto-translate by cookie/IP alone).
@@ -184,7 +184,7 @@ Authority is the one thing no tool can install for you. Earn it:
 
 ## 14. GEO / AEO — being the AI answer
 
-- Publish `llms.txt` (Ranklume generates it) listing your key pages.
+- Publish `llms.txt` (Fixlume generates it) listing your key pages.
 - Write answer-first: a direct 1–2 sentence answer under a question-shaped
   heading, then the detail. AI assistants quote structure like this.
 - State facts explicitly (prices, dates, specs) with schema to match.
@@ -194,7 +194,7 @@ Authority is the one thing no tool can install for you. Earn it:
 
 ## 15. The 30-60-90 day plan
 
-**Days 1–30 — Foundation.** Run Ranklume; fix every Technical failure;
+**Days 1–30 — Foundation.** Run Fixlume; fix every Technical failure;
 verify Search Console, Bing Webmaster, Yandex Webmaster (and Baidu Ziyuan
 if China matters); submit sitemaps; set up IndexNow; fix titles/meta/H1 on
 your top 10 pages; claim local profiles.
@@ -206,7 +206,7 @@ directory listings.
 
 **Days 61–90 — Authority and iteration.** Earn 5–10 real links; collect
 reviews; check Search Console queries — improve pages ranking 5–20 first
-(they are closest to page one); refresh decaying content; re-run Ranklume
+(they are closest to page one); refresh decaying content; re-run Fixlume
 monthly and in CI so regressions never ship.
 
 ## 16. What NOT to do (black-hat = penalties)
@@ -222,5 +222,5 @@ sites that do them. Shortcuts rent rankings; the playbook above owns them.
 
 ---
 
-*Generated as part of Ranklume. Scores are checklist results, not ranking
+*Generated as part of Fixlume. Scores are checklist results, not ranking
 guarantees — on any engine.*

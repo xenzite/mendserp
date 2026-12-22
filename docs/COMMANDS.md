@@ -1,8 +1,8 @@
-# Ranklume commands
+# Fixlume commands
 
 Everything runs locally. No API keys, no account, no dependencies.
 Requirements: Node.js 20 or newer for the main edition, or Python 3 for the
-Python edition (audit only). Run commands from the Ranklume folder unless a
+Python edition (audit only). Run commands from the Fixlume folder unless a
 path says otherwise. In Claude Code, replace `scripts/` with
 `${CLAUDE_PLUGIN_ROOT}/scripts/`.
 
@@ -84,7 +84,7 @@ What it can do, deterministically, from facts already on the page:
   already exist**. Existing files are never overwritten.
 - Write `suggested-schema.json`, a WebSite/Organization JSON-LD skeleton built
   from your existing site name and `--base` URL, for you to review and add
-  yourself. Ranklume never injects schema into a page automatically.
+  yourself. Fixlume never injects schema into a page automatically.
 
 What it refuses to invent (reported as `MANUAL`): meta descriptions,
 `og:image`, image alt text, schema facts. Those need your real content —
@@ -140,11 +140,11 @@ node scripts/benchmark.mjs [--iterations 2000]
 Times the local audit engine on synthetic pages. Useful when contributing;
 not needed for normal SEO work.
 
-## Python edition — `python/ranklume.py`
+## Python edition — `python/fixlume.py`
 
 ```bash
-python3 python/ranklume.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
-python3 python/ranklume.py --version
+python3 python/fixlume.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
+python3 python/fixlume.py --version
 ```
 
 Standard-library only. It runs the core audit checks and prints the same

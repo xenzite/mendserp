@@ -1,6 +1,6 @@
 # Architecture
 
-How Ranklume is put together, for contributors and for agents that need to
+How Fixlume is put together, for contributors and for agents that need to
 explain what a score does and does not mean. The design goal is small and
 auditable: zero dependencies, no API keys, deterministic checks, and fixes
 that never invent content.
@@ -16,7 +16,7 @@ scripts/
   benchmark.mjs    CLI: timing harness for the audit engine
   lib/seo.mjs      the engine: parsing, checks, solutions, reports, crawling
 python/
-  ranklume.py      Python edition (stdlib only): core audit checks
+  fixlume.py      Python edition (stdlib only): core audit checks
 skills/
   <name>/SKILL.md  31 agent skills: when to use, workflow, safety
 docs/              install, commands, troubleshooting, ranking playbook
@@ -144,7 +144,7 @@ is explicit; the plan is printed either way. These rules are mirrored in
 
 ## Python edition
 
-`python/ranklume.py` re-implements the core audit (parsing, core checks,
+`python/fixlume.py` re-implements the core audit (parsing, core checks,
 solutions, Markdown/JSON report) with the standard library only, for
 environments without Node. It is a subset: no crawl mode, no HTML report, no
 fix script, fewer checks. Scores therefore differ from the Node edition;
@@ -162,9 +162,9 @@ and wait for approval, label manual/external checks honestly, end with the
 next 3 steps, and never guarantee rankings, traffic, indexing, or citations.
 Topic skills (local, ecommerce, hreflang, drift, …) add their own checks,
 worked example, and safety notes on top of that shared contract. All skill
-text is original to Ranklume.
+text is original to Fixlume.
 
-## Extending Ranklume
+## Extending Fixlume
 
 Adding a check:
 
@@ -176,7 +176,7 @@ Adding a check:
    facts from the page/context; mark content-needing fixes as manual.
 4. Place it in the readiness/engine groups where it belongs.
 5. Add a fixture case in `test/` and run `npm test`. If the check belongs in
-   the Python core set, mirror it in `python/ranklume.py` with the same id.
+   the Python core set, mirror it in `python/fixlume.py` with the same id.
 
 Adding a skill: create `skills/<name>/SKILL.md` with frontmatter, a
 when-to-use section, a workflow that starts from the audit commands, the

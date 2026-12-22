@@ -9,7 +9,7 @@ Pages load slowly on mobile, PageSpeed scores are red, or the user asks about Co
 
 **Ask for first:** Live URL (lab tools need the real page) plus the build folder if fixes will be coded. Note the audience's typical device/network if known.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -21,7 +21,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    report's bars (overall, Technical / Content / Authority / AI-search,
    per-engine readiness) and lead with the Technical bar, e.g.
    `Technical ███████████░░░░░░░░░ 53%`. Say in one plain sentence what it means.
-3. Audit first: `page-weight` (HTML over ~100 KB) and `render-blocking` head scripts are the two speed signals Ranklume can see without a browser. Say clearly that real LCP/CLS/INP need field/lab data (PageSpeed Insights, Search Console CWV report).
+3. Audit first: `page-weight` (HTML over ~100 KB) and `render-blocking` head scripts are the two speed signals Fixlume can see without a browser. Say clearly that real LCP/CLS/INP need field/lab data (PageSpeed Insights, Search Console CWV report).
 4. Find the LCP element (usually the hero image or headline): preload it, serve it sized and compressed, never lazy-load it. Everything below the fold lazy-loads.
 5. Kill layout shift: width/height on images and embeds, reserve space for banners/ads, load fonts with `font-display: swap` and subset them.
 6. Cut render-blocking: `defer`/`async` or module scripts, inline only critical CSS, remove unused plugins/widgets — measure before and after each change, one at a time.
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `page-weight`, `render-blocking`, `image-dimensions`, `image-alt`, `viewport`.
+- **Fixlume audit checks:** `page-weight`, `render-blocking`, `image-dimensions`, `image-alt`, `viewport`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** LCP/CLS/INP field data, server response time (TTFB), total transfer size, third-party script cost, cache/compression headers, font loading.
 

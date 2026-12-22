@@ -9,7 +9,7 @@ Pages load slowly because of photos, images have no alt text, or the user wants 
 
 **Ask for first:** Page URL or folder, and what the images actually show (the user or the page context must supply this — alt text is never guessed from a filename alone).
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `image-alt`, `image-dimensions`, `page-weight`, `open-graph` (og:image presence).
+- **Fixlume audit checks:** `image-alt`, `image-dimensions`, `page-weight`, `open-graph` (og:image presence).
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Actual file sizes and formats, responsive `srcset`/`sizes`, CDN resizing, EXIF/location data in uploads, image sitemap coverage, visual quality after compression.
 

@@ -9,7 +9,7 @@ Customers ask Siri/Google Assistant/Alexa for the business or answers, or the us
 
 **Ask for first:** The questions customers actually ask aloud, business details if local, and the languages spoken (e.g. Bangla + English).
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `h1`, `heading-order`, `word-count`, `schema`, `schema-types`, `llms-txt`, `meta-description`.
+- **Fixlume audit checks:** `h1`, `heading-order`, `word-count`, `schema`, `schema-types`, `llms-txt`, `meta-description`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Featured-snippet ownership, local listing accuracy, spoken-language variants, answer length/clarity, assistant test results per device.
 

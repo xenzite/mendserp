@@ -9,7 +9,7 @@ The user cannot tell whether changes helped, consoles are not set up, or reports
 
 **Ask for first:** Site URL, whether Search Console/Bing/analytics exist and who owns them. Never ask for passwords — the owner grants access or shares exports.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** Audit score/readiness over time; `indexable`, `sitemap`, `robots-crawlers` explain coverage changes.
+- **Fixlume audit checks:** Audit score/readiness over time; `indexable`, `sitemap`, `robots-crawlers` explain coverage changes.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Console impressions/clicks/CTR/position, indexed-page counts, analytics sessions/conversions, call/order tracking, annotation of site changes.
 

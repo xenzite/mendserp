@@ -9,7 +9,7 @@ Browser shows 'Not secure', HTTPS migration is planned, or strange spam pages ap
 
 **Ask for first:** Site URL and hosting type. For a suspected hack: when it was noticed and whether the user has backups/hosting support access.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `https`, `canonical`, `canonical-match`, `sitemap`, `indexable`, `robots-crawlers`.
+- **Fixlume audit checks:** `https`, `canonical`, `canonical-match`, `sitemap`, `indexable`, `robots-crawlers`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Certificate validity, redirect chains, mixed-content inventory, security headers, CMS/plugin update state, malware/blacklist status, backup existence.
 

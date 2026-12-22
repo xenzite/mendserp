@@ -1,7 +1,7 @@
-# Ranklume — Python edition
+# Fixlume — Python edition
 
-The core Ranklume SEO audit in **stdlib-only Python 3.10+**. No dependencies,
-no API keys, nothing to install — if Python runs, Ranklume runs.
+The core Fixlume SEO audit in **stdlib-only Python 3.10+**. No dependencies,
+no API keys, nothing to install — if Python runs, Fixlume runs.
 
 It uses the same check ids and weights as the Node edition for the core
 checks, so scores are comparable across editions:
@@ -14,15 +14,15 @@ Twitter card · single H1 · image alt · Schema.org JSON-LD · `robots.txt` ·
 
 ```bash
 # Audit a live page, an HTML file, or a site folder
-python3 python/ranklume.py https://example.com
-python3 python/ranklume.py ./my-site
-python3 python/ranklume.py ./my-site --base https://example.com
+python3 python/fixlume.py https://example.com
+python3 python/fixlume.py ./my-site
+python3 python/fixlume.py ./my-site --base https://example.com
 
 # Structured output for agents and scripts
-python3 python/ranklume.py ./my-site --json
+python3 python/fixlume.py ./my-site --json
 
 # Save the Markdown report
-python3 python/ranklume.py ./my-site --out report.md
+python3 python/fixlume.py ./my-site --out report.md
 ```
 
 Every report explains each top fix in plain English — why it matters, its
@@ -43,4 +43,4 @@ python3 -m unittest discover -s python -v
 ```
 
 A score is a checklist result, not a ranking guarantee. MIT licensed, same as
-the rest of Ranklume.
+the rest of Fixlume.

@@ -1,10 +1,10 @@
-# Install Ranklume — any AI, or no AI
+# Install Fixlume — any AI, or no AI
 
-Ranklume needs only **Node ≥ 20**. No API keys, no dependencies, nothing to build.
+Fixlume needs only **Node ≥ 20**. No API keys, no dependencies, nothing to build.
 
 ```bash
-git clone https://github.com/xenzite/ranklume
-cd ranklume
+git clone https://github.com/xenzite/fixlume
+cd fixlume
 ```
 
 Then use it with your tool of choice — every route runs the same `scripts/audit.mjs` and `scripts/fix.mjs`, guided by the same `skills/*/SKILL.md`.
@@ -23,11 +23,11 @@ node scripts/fix.mjs ./my-site --base https://example.com          # dry-run pla
 node scripts/fix.mjs ./my-site --base https://example.com --write  # apply safe fixes
 ```
 
-Any AI assistant that can run shell commands can use Ranklume this way: point it at this repo and ask it to follow `AGENTS.md`.
+Any AI assistant that can run shell commands can use Fixlume this way: point it at this repo and ask it to follow `AGENTS.md`.
 
 ## Claude Code
 
-Ranklume ships as a Claude Code plugin (`.claude-plugin/plugin.json`, skills in `skills/`). Once it is listed in a marketplace, install it from there; until then, clone the repo and ask Claude Code to follow `AGENTS.md`, or run the CLI above. Then just ask: *"Run an SEO audit on my site and fix what's safe."*
+Fixlume ships as a Claude Code plugin (`.claude-plugin/plugin.json`, skills in `skills/`). Once it is listed in a marketplace, install it from there; until then, clone the repo and ask Claude Code to follow `AGENTS.md`, or run the CLI above. Then just ask: *"Run an SEO audit on my site and fix what's safe."*
 
 ## Codex
 
@@ -35,7 +35,7 @@ Clone the repo into (or beside) your project. Codex reads `AGENTS.md` automatica
 
 ## Cursor
 
-Clone the repo into your project; `.cursor/rules/ranklume.mdc` tells Cursor how to use Ranklume. Ask Cursor to run an SEO audit or apply the safe fixes.
+Clone the repo into your project; `.cursor/rules/fixlume.mdc` tells Cursor how to use Fixlume. Ask Cursor to run an SEO audit or apply the safe fixes.
 
 ## Gemini CLI
 
@@ -47,7 +47,7 @@ Clone the repo into your project; Copilot reads `.github/muse-instructions.md`, 
 
 ## Windsurf
 
-Clone the repo into your project; Windsurf reads `.windsurf/rules/ranklume.md`, which points to `AGENTS.md`. Ask Cascade to audit or fix your site.
+Clone the repo into your project; Windsurf reads `.windsurf/rules/fixlume.md`, which points to `AGENTS.md`. Ask Cascade to audit or fix your site.
 
 ## GitHub Actions (CI)
 
@@ -55,7 +55,7 @@ Copy [examples/github-action.yml](../examples/github-action.yml) into your repos
 
 ## Specialist agents (25)
 
-Ranklume includes 25 specialist agents in `agents/` (technical, content,
+Fixlume includes 25 specialist agents in `agents/` (technical, content,
 schema, GEO/AI-search, performance, local, e-commerce, international,
 backlinks, fixer, keyword, competitor, images, video, news, app-store,
 accessibility, security, analytics, conversion, internal linking, duplicate
@@ -86,5 +86,5 @@ per-engine readiness scores. No tool can guarantee a top position.
 ## Safety, everywhere
 
 - Fixes are **dry-run by default**; `--write` only after you approve the plan. Agents are instructed never to auto-merge.
-- Ranklume never invents meta descriptions, ratings, prices, or reviews — those are marked `MANUAL`.
+- Fixlume never invents meta descriptions, ratings, prices, or reviews — those are marked `MANUAL`.
 - The score is a checklist result, **not a ranking guarantee**.

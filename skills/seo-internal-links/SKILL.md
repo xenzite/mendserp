@@ -9,7 +9,7 @@ Important pages get no internal links, everything links only from the menu/foote
 
 **Ask for first:** Site folder or URL, plus the 5–10 pages that matter most (money pages). Folder audit gives broken-link detection against real files.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `internal-links`, `broken-internal-links`, `external-links`, `sitemap`, `canonical-match`.
+- **Fixlume audit checks:** `internal-links`, `broken-internal-links`, `external-links`, `sitemap`, `canonical-match`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Orphan pages, click depth, anchor-text distribution, hub/spoke structure, footer/menu over-reliance, link equity to money pages.
 

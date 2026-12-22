@@ -9,7 +9,7 @@ A page gets impressions but few clicks, reads thin, or the user asks 'is my cont
 
 **Ask for first:** The page URL/file and the search phrase the user wants it to answer. If they cannot name the phrase, agree one primary intent before judging the text.
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -30,7 +30,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `title`, `title-length`, `meta-description`, `meta-description-length`, `h1`, `heading-order`, `word-count`, `internal-links`, `external-links`, site-wide `duplicate-titles`, `duplicate-descriptions`.
+- **Fixlume audit checks:** `title`, `title-length`, `meta-description`, `meta-description-length`, `h1`, `heading-order`, `word-count`, `internal-links`, `external-links`, site-wide `duplicate-titles`, `duplicate-descriptions`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Search intent match, factual accuracy, originality versus competitors, readability for the real audience, author expertise, freshness of dates and prices.
 

@@ -9,7 +9,7 @@ sitemap.xml is missing, lists deleted/redirected/noindex URLs, or the user asks 
 
 **Ask for first:** Site base URL and the list of page types that should be indexed (products, posts, locations). Confirm which sections must stay out (admin, cart, search results).
 If the target or base URL is missing, ask once; do not guess a production URL.
-Commands below run from the Ranklume repo root (in Claude Code, prefix paths
+Commands below run from the Fixlume repo root (in Claude Code, prefix paths
 with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Workflow (beginner A-Z)
@@ -31,7 +31,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    first, and what each one proves.
 
 ## Checks in scope
-- **Ranklume audit checks:** `sitemap`, `robots-txt`, `canonical-match`, `indexable`, `broken-internal-links`.
+- **Fixlume audit checks:** `sitemap`, `robots-txt`, `canonical-match`, `indexable`, `broken-internal-links`.
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** Whether listed URLs return 200 without redirect chains, sitemap index structure, lastmod accuracy, console submission status, coverage of new pages (is generation automatic?).
 

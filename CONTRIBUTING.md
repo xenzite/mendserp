@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping Ranklume shine. Keep it small and honest:
+Thanks for helping Fixlume shine. Keep it small and honest:
 
 - Zero runtime dependencies; Node >= 20 built-ins only.
 - Every new check needs a fixture-based test (`npm test` must pass).
