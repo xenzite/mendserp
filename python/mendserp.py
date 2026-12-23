@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 # Plain-English help for every fix: why it matters, impact, and who does the work.
 FIX_HELP = {

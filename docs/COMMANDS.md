@@ -185,6 +185,7 @@ node scripts/intel.mjs images   ./dist
 node scripts/intel.mjs fix-plan ./dist --base https://example.com [--framework next] [--redirects pairs.csv] [--write]
 node scripts/intel.mjs compare  you.json competitor.json [--label-a You] [--label-b Rival]
 node scripts/intel.mjs search   queries.csv [--previous last-month.csv]
+node scripts/intel.mjs keywords ./dist [--search gsc-queries.csv]  # v1.4 content+keyword suggestions
 # every command: [--json] [--out report.md] [--html report.html] [--csv report.csv]
 ```
 
@@ -195,7 +196,13 @@ thin, readability, direct answer, entities, E-E-A-T), image depth
 two crawls, Search Console/Bing CSV priorities (striking distance, CTR
 gap, decay), and framework-aware fix plans. Visual percent summary first,
 Problem → Why → Solution → Steps → Verify with proof in MD/HTML/JSON/CSV.
-Full guide: [GRAPH-FIX.md](GRAPH-FIX.md).
+Full guide: [GRAPH-FIX.md](GRAPH-FIX.md). `keywords` (v1.4) also runs inside
+`all`, `audit --intel`, `audit --keywords [--search gsc.csv]` and MCP
+`intel mode=keywords`: keyword suggestions with intent/priority/evidence,
+a content plan, per-page primary keyword + problems + next action, and
+cannibalization — mined from your own pages, **no invented search volume**
+(demand only from your own Search Console/Bing export). Guide:
+[KEYWORDS.md](KEYWORDS.md).
 
 ## Drift — `scripts/drift.mjs`
 

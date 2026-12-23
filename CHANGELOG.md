@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 — 2026-12-23
+
+Content + keyword suggestions release. Original implementation, zero dependencies stay zero.
+
+- **Content + keyword suggestions:** `intel keywords <dir> [--search gsc.csv]`, `audit --keywords [--search gsc.csv]`, included in `intel all`, `audit --intel` and MCP `intel mode=keywords`. Answers "according to my website, which content should I work on and which keywords should I target?" — phrases mined from the site's own titles/H1/H2/H3/anchors/URL slugs/descriptions (weighted, sub-phrases de-duplicated) with search intent (informational/commercial/transactional/local/topical), relative priority and per-phrase evidence; a content plan (expand thin pages, supporting pieces for one-page topics, buying guides where commercial phrases exist, local page only when a real place is named, pages for real untargeted queries); per-page primary/supporting keywords, problems (title/description/H1/thin/question-heading/orphan/topic-mismatch) and next content action; primary-keyword cannibalization; site topics. Guide: docs/KEYWORDS.md.
+- **No invented search volume:** Mendserp has no keyword database, so volume/difficulty/CPC are never printed; demand is labelled "not measured" unless the owner supplies their own Google Search Console / Bing Webmaster CSV (`--search`), in which case only their real impressions/clicks/position are shown and striking-distance untargeted queries are flagged. Priority is relative evidence strength inside the site, documented as such in every report.
+- Also carries the v1.3.1 GitHub Marketplace action-description shortening into the repo copy of `action.yml` (Marketplace listing live since v1.3.1).
+- Version 1.4.0 across package.json, plugin.json and the Python edition (keyword suggestions are Node-edition). Tests: Node 86, Python 16.
+
 ## 1.3.0 — 2026-12-23
 
 Depth + Distribution release. Original implementation, zero dependencies stay zero.

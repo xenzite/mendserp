@@ -11,6 +11,9 @@
 //   node scripts/intel.mjs fix-plan  <dir> [--framework X] [--redirects pairs.csv] [--write]
 //   node scripts/intel.mjs compare   you.json competitor.json [--label-a You] [--label-b Rival]
 //   node scripts/intel.mjs search    gsc-or-bing.csv [--previous older.csv]
+// v1.4 Content + keyword suggestions (evidence from your own pages; no
+// invented search volume — demand only from your own GSC/Bing export):
+//   node scripts/intel.mjs keywords  <dir|file.html> [--search gsc.csv]
 // v1.2 Logs+AI:
 //   node scripts/intel.mjs logs      access.log [--sitemap sitemap.xml|crawl.json] [--robots robots.txt]
 //   node scripts/intel.mjs ai-bots   access.log [--robots robots.txt] [--base URL]
@@ -53,6 +56,7 @@ import { runPromptSpotCheck, loadPlugins, runPluginChecks, renderClientReport,
   renderClientMarkdown, runByokProvider, PROMPT_PROVIDERS, BYOK_PROVIDERS } from './lib/distribution.mjs';
 import { redirectFiles } from './lib/intel.mjs';
 import { loadConfig } from './lib/config.mjs';
+import { analyzeKeywordSuggestions } from './lib/keywords.mjs';
 import { localizedIntelSummary, normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 
 const args = process.argv.slice(2);
@@ -62,17 +66,17 @@ const VALUE_FLAGS = ['--base', '--out', '--html', '--csv', '--map', '--framework
   '--fail-under', '--max-regressions', '--payload-out', '--schedule', '--target',
   '--settle-ms', '--cpu-throttle', '--lang', '--map-out', '--map-format', '--brand',
   '--domain', '--prompt', '--prompts', '--provider', '--model', '--keyword',
-  '--client', '--logo', '--prepared-by', '--config', '--known-urls', '--topic'];
+  '--client', '--logo', '--prepared-by', '--config', '--known-urls', '--topic', '--search'];
 const flagVals = name => args.flatMap((a, i) => a === name ? [args[i + 1]] : []);
 const flagVal = name => { const i = args.indexOf(name); return i > -1 ? args[i + 1] : null; };
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
 const [command, ...targets] = positional;
-const COMMANDS = ['graph', 'content', 'images', 'all', 'fix-plan', 'compare', 'search',
+const COMMANDS = ['graph', 'content', 'images', 'all', 'fix-plan', 'compare', 'search', 'keywords',
   'logs', 'ai-bots', 'citability', 'cwv', 'extract', 'monitor', 'monitor-plan',
   'migration', 'not-found', 'a11y', 'security', 'local', 'ecommerce', 'llms',
   'llms-validate', 'prompts', 'plugins', 'client-report', 'byok'];
 if (!COMMANDS.includes(command) || (!targets.length && command !== 'prompts')) {
-  console.error('Usage: node scripts/intel.mjs <graph|content|images|all|fix-plan|compare|search|logs|ai-bots|citability|cwv|extract|monitor|monitor-plan|migration|not-found|a11y|security|local|ecommerce|llms|llms-validate|prompts|plugins|client-report|byok> <target> [target2] ' +
+  console.error('Usage: node scripts/intel.mjs <graph|content|images|all|fix-plan|compare|search|keywords|logs|ai-bots|citability|cwv|extract|monitor|monitor-plan|migration|not-found|a11y|security|local|ecommerce|llms|llms-validate|prompts|plugins|client-report|byok> <target> [target2] ' +
     '[--base https://example.com] [--framework next|astro|wordpress|shopify|hugo|static] [--redirects pairs.csv] ' +
     '[--previous older.csv] [--map link-map.html] [--sitemap sitemap.xml] [--robots robots.txt] [--chrome path] [--psi] ' +
     '[--rule name=css:h1] [--rules rules.json] [--max-drop 5] [--fail-under 80] [--send] [--payload-out dir] [--ci] ' +
@@ -373,6 +377,19 @@ if (command === 'compare') {
     console.log(`Score ${audit.score}/100 — client report written to ${flagVal('--html')} (open it and Print → Save as PDF)`);
   }
   process.exit(0);
+} else if (command === 'keywords') {
+  const { pages } = await loadPages(targets[0], { base });
+  if (!pages.length) { console.error(`No .html pages found in ${targets[0]}`); process.exit(2); }
+  let searchRows = [], searchSource = null;
+  if (flagVal('--search')) {
+    const parsed = parseSearchCsv(await readFile(flagVal('--search'), 'utf8'));
+    if (!parsed.rows.length) {
+      console.error(`keywords --search: no data rows recognized in ${flagVal('--search')}. Export Queries from Google Search Console or Search Keywords from Bing Webmaster Tools as CSV.`);
+      process.exit(2);
+    }
+    searchRows = parsed.rows; searchSource = parsed.source;
+  }
+  result = analyzeKeywordSuggestions(pages, { searchRows, searchSource });
 } else {
   const forcedFramework = flagVal('--framework');
   if (forcedFramework && !FRAMEWORKS.includes(forcedFramework)) {
@@ -393,7 +410,7 @@ if (command === 'compare') {
     const plan = frameworkFixPlan(pages, { framework, base, redirects, graph });
     if (command === 'fix-plan') result = plan;
     else result = combineIntel([graph, analyzeContent(pages),
-      analyzeImages(pages, { fileInfo }), plan]);
+      analyzeImages(pages, { fileInfo }), analyzeKeywordSuggestions(pages), plan]);
     // Dry-run diff for planned files; --write creates them under
     // mendserp-fixes/ and never overwrites an existing file.
     const write = args.includes('--write');

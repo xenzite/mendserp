@@ -21,7 +21,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
    report's bars (overall, Technical / Content / Authority / AI-search,
    per-engine readiness) and lead with the Content bar, e.g.
    `Content ███████████░░░░░░░░░ 53%`. Say in one plain sentence what it means.
-3. Audit the site/folder and list existing pages with their titles/H1s — that is the current (often accidental) keyword map. Flag duplicate titles and near-identical pages.
+3. Run the built-in suggestions first: `node scripts/intel.mjs keywords <dir> [--search gsc-queries.csv]` (or `audit --keywords`) — keyword suggestions with intent/priority/evidence from the site's own pages, a content plan, per-page primary keyword + problems + next action, and cannibalization. With the user's Search Console/Bing CSV it merges their real impressions/position and flags real queries no page targets. It never invents search volume; say demand is not measured when no export was supplied.
 4. Collect candidate phrases from Search Console queries, search-box autocomplete, 'People also ask', competitor page topics, and the words customers actually use. No volume numbers exist without a tool — label demand as observed/estimated, never invent figures.
 5. Classify intent: buy (price, near me, order), compare (vs, best, review), learn (how, what, why), navigate (brand). One primary intent per page; supporting phrases become H2s, not new pages.
 6. Map each intent to exactly one URL: keep, merge (301 the weaker into the stronger), or create. Write the map as a table the user can check: phrase → intent → URL → title draft.

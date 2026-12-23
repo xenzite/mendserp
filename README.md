@@ -16,7 +16,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.3.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.3.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.4.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.4.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -147,6 +147,9 @@ node scripts/intel.mjs llms ./my-site --base https://example.com --write
 node scripts/intel.mjs prompts --brand "Your Brand" --domain example.com   # BYOK sample, dry-run plan
 node scripts/intel.mjs byok commoncrawl example.com                        # Tier-D BYOK, dry-run default
 node scripts/audit.mjs ./my-site --depth --client-report client.html --client "Acme Ltd" --lang es
+# Content + keyword suggestions (v1.4): what to write next, which keywords to target
+node scripts/intel.mjs keywords ./my-site --search gsc-queries.csv   # no invented volume; your real data only
+node scripts/audit.mjs ./my-site --keywords                          # problems + content plan inside the audit
 
 # Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
 python3 python/mendserp.py https://example.com
@@ -236,6 +239,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | Local / e-commerce depth (v1.3) | `intel local`: LocalBusiness completeness + **NAP consistency** (schema vs visible phone/name/address). `intel ecommerce`: Product completeness, price/stock schema-vs-page mismatch, ratings without counts, faceted-navigation strategy, pagination canonical traps. MANUAL placeholders — never invented facts |
 | Prompt spot-check + llms.txt (v1.3) | `intel prompts --brand X --domain example.com`: ask OpenAI/Claude/Perplexity/Gemini with **your** key (env only, dry-run default, SAMPLE-labelled — not visibility tracking). `intel llms ./dist --write`: generate from your real pages + validate structure/dead links, with the honest limit stated (not a ranking factor) |
 | Plugins + client reports + i18n (v1.3) | Community checks from local files in config (`"plugins": ["./my-checks.mjs"]`, [docs/PLUGINS.md](docs/PLUGINS.md)); print/PDF-ready client report with logo slot + **job-numbered fix list** (`--client-report`); localized core summaries `--lang bn\|es\|hi\|pt\|fr\|de` |
+| Content + keyword suggestions (v1.4) | `intel keywords ./dist [--search gsc.csv]` / `audit --keywords`: which content to write or expand next and which keywords to target, mined from your own titles/headings/anchors/URLs with intent, relative priority and evidence per phrase; per-page primary keyword + problems + next content action; cannibalization; content plan. **No invented search volume** — demand is labelled not measured unless you supply your own Search Console/Bing export, then only your real impressions/position are shown. See [docs/KEYWORDS.md](docs/KEYWORDS.md) |
 | Tier-D BYOK interfaces (v1.3) | `intel byok commoncrawl\|openpagerank\|dataforseo\|rank example.com`: dry-run plans with cost + limits first, live only with your env key + `--live`, source/time-labelled, missing fields stay null — no invented data |
 | Proof suite (v1.1) | `node scripts/benchmark.mjs --proof`: frozen golden fixtures (Next/Astro/WordPress/SPA/ecommerce/local) audited repeatedly — score stability, exact failed-check sets, false-positive/negative count, pages/sec |
 | Performance | Crawl fetches level-by-level with a concurrency limit (default 4, `--concurrency`) and a per-host rate limit (default 100 ms, `--crawl-delay`; robots `Crawl-delay` honoured), folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |

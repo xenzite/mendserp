@@ -16,9 +16,9 @@ import { loadPlugins, runPluginChecks, renderClientReport } from './lib/distribu
 import { normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by','--search'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]] [--depth] [--client-report client.html [--client Name] [--logo url]] [--lang bn|es|hi|pt|fr|de]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]] [--depth] [--keywords [--search gsc.csv]] [--client-report client.html [--client Name] [--logo url]] [--lang bn|es|hi|pt|fr|de]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
 // fallback that crawls more (or faster) than the user asked.
 const numFlag=(name,def,{min,max}={})=>{
@@ -84,7 +84,8 @@ if(args.includes('--intel')){
   const {dir:siteDir,pages:ipages,fileInfo}=await loadPages(target,{base});
   const graph=buildLinkGraph(ipages);
   const framework=await detectForDir(siteDir,ipages,flagVal('--framework'));
-  result.intel=combineIntel([graph,analyzeContent(ipages),analyzeImages(ipages,{fileInfo}),
+  const {analyzeKeywordSuggestions:aks}=await import('./lib/keywords.mjs');
+  result.intel=combineIntel([graph,analyzeContent(ipages),analyzeImages(ipages,{fileInfo}),aks(ipages),
     frameworkFixPlan(ipages,{framework,base,graph})]);
   if(flagVal('--map')){
     const {renderGraphHtml}=await import('./lib/intel.mjs');
@@ -188,14 +189,33 @@ if(args.includes('--render')){
     result.depth.kind='depth';result.depth.title='Depth + Distribution (v1.3)';
   }
 }
+// v1.4 Content + keyword suggestions (--keywords): problems per page +
+// which content/keywords to work on next, evidence from the site's own
+// titles/headings/anchors/URLs. No invented search volume; --search
+// gsc.csv merges only the owner's real impressions/position. Score
+// unchanged — suggestions are evidence, not a new grade.
+if(args.includes('--keywords')){
+  if(isUrl||crawl){console.error('--keywords needs a local site folder (it reads your pages). For a live site, save its HTML/build output and run: node scripts/intel.mjs keywords <dir>');process.exit(2);}
+  const {pages:kpages}=await loadPages(target,{base});
+  let searchRows=[],searchSource=null;
+  if(flagVal('--search')){
+    const {parseSearchCsv}=await import('./lib/intel.mjs');
+    const parsed=parseSearchCsv(await readFile(flagVal('--search'),'utf8'));
+    if(!parsed.rows.length){console.error(`--search: no data rows recognized in ${flagVal('--search')}. Export Queries from Google Search Console or Search Keywords from Bing Webmaster Tools as CSV.`);process.exit(2);}
+    searchRows=parsed.rows;searchSource=parsed.source;
+  }
+  const {analyzeKeywordSuggestions}=await import('./lib/keywords.mjs');
+  result.keywords=analyzeKeywordSuggestions(kpages,{searchRows,searchSource});
+}
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):'')+(result.depth?renderIntelCsv(result.depth).split('\n').slice(1).join('\n'):''));
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):'')+(result.depth?renderIntelCsv(result.depth).split('\n').slice(1).join('\n'):'')+(result.keywords?renderIntelCsv(result.keywords).split('\n').slice(1).join('\n'):''));
 if(htmlOut){
   let html=renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
   if(result.logsAi)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.logsAi,target)}</div></main>`);
   if(result.depth)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.depth,target)}</div></main>`);
+  if(result.keywords)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.keywords,target)}</div></main>`);
   if(result.renderDiff)html=html.replace('</main>',`<div class="card">${renderDiffHtml(result.renderDiff,escapeHtml)}</div></main>`);
   await writeFile(htmlOut,html);
 }
@@ -236,6 +256,7 @@ if(out||(!ci&&!args.includes('--json'))){
   if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
   if(result.logsAi)report+=`\n${renderIntelMarkdown(result.logsAi,target)}`;
   if(result.depth)report+=`\n${renderIntelMarkdown(result.depth,target)}`;
+  if(result.keywords)report+=`\n${renderIntelMarkdown(result.keywords,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
   if(out)await writeFile(out,report);
 }
