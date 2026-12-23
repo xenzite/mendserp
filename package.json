@@ -1,7 +1,7 @@
 {
   "name": "mendserp",
-  "version": "1.4.0",
-  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Zero dependencies: audit, safe auto-fix, MCP, GitHub Action + SARIF, crawl, link graph, log analyser, AI citability, CWV lab, migration/404/accessibility/security/local/ecommerce depth, llms.txt, prompt spot-check + BYOK interfaces, plugins, client reports, i18n summaries, content+keyword suggestions (no invented volume).",
+  "version": "1.5.0",
+  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Zero dependencies, 100 functions: audit, safe auto-fix, crawl, graph, logs, AI citability/citations, CWV, keywords/content, backlink/rank/analytics imports, generators, dashboard, roadmap, MCP, GitHub Action + SARIF.",
   "type": "module",
   "bin": {
     "mendserp": "bin/mendserp.mjs"
@@ -19,7 +19,8 @@
     "./depth": "./scripts/lib/depth.mjs",
     "./distribution": "./scripts/lib/distribution.mjs",
     "./i18n": "./scripts/lib/i18n.mjs",
-    "./keywords": "./scripts/lib/keywords.mjs"
+    "./keywords": "./scripts/lib/keywords.mjs",
+    "./suite": "./scripts/lib/suite.mjs"
   },
   "files": [
     "bin/",
@@ -84,7 +85,13 @@
     "i18n",
     "keyword-suggestions",
     "content-plan",
-    "content-strategy"
+    "content-strategy",
+    "backlink-import",
+    "rank-tracking",
+    "ai-visibility",
+    "content-brief",
+    "topical-map",
+    "dashboard"
   ],
   "homepage": "https://github.com/xenzite/mendserp",
   "repository": {

@@ -57,6 +57,7 @@ import { runPromptSpotCheck, loadPlugins, runPluginChecks, renderClientReport,
 import { redirectFiles } from './lib/intel.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { analyzeKeywordSuggestions } from './lib/keywords.mjs';
+import { analyzeFunctionRegistry, analyzeTemplates, analyzeHistory, renderDashboard, parseBacklinks, analyzeBacklinks, parseRanks, analyzeRanks, clusterKeywords, contentBrief, topicalMap, competitorContentGap, parseCitations, analyzeCitations, promptLibrary, parseAnalytics, analyzeAnalytics, analyzeReviews, analyzeFeed, generateFiles, robotsTest, analyzeSuite, roadmap, analyzeAllSuite } from './lib/suite.mjs';
 import { localizedIntelSummary, normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 
 const args = process.argv.slice(2);
@@ -66,7 +67,7 @@ const VALUE_FLAGS = ['--base', '--out', '--html', '--csv', '--map', '--framework
   '--fail-under', '--max-regressions', '--payload-out', '--schedule', '--target',
   '--settle-ms', '--cpu-throttle', '--lang', '--map-out', '--map-format', '--brand',
   '--domain', '--prompt', '--prompts', '--provider', '--model', '--keyword',
-  '--client', '--logo', '--prepared-by', '--config', '--known-urls', '--topic', '--search'];
+  '--client', '--logo', '--prepared-by', '--config', '--known-urls', '--topic', '--search', '--previous-import', '--competitor-import', '--competitor-dir', '--serp', '--location', '--competitors', '--owner', '--site-name', '--locales', '--agent', '--robots-file'];
 const flagVals = name => args.flatMap((a, i) => a === name ? [args[i + 1]] : []);
 const flagVal = name => { const i = args.indexOf(name); return i > -1 ? args[i + 1] : null; };
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
@@ -74,8 +75,10 @@ const [command, ...targets] = positional;
 const COMMANDS = ['graph', 'content', 'images', 'all', 'fix-plan', 'compare', 'search', 'keywords',
   'logs', 'ai-bots', 'citability', 'cwv', 'extract', 'monitor', 'monitor-plan',
   'migration', 'not-found', 'a11y', 'security', 'local', 'ecommerce', 'llms',
-  'llms-validate', 'prompts', 'plugins', 'client-report', 'byok'];
-if (!COMMANDS.includes(command) || (!targets.length && command !== 'prompts')) {
+  'llms-validate', 'prompts', 'plugins', 'client-report', 'byok',
+  'functions','suite','templates','topical-map','clusters','brief','content-gap','generate','roadmap',
+  'backlinks','ranks','citations','analytics','reviews','feed','history','dashboard','prompt-library','robots-test'];
+if (!COMMANDS.includes(command) || (!targets.length && !['prompts','functions','prompt-library'].includes(command))) {
   console.error('Usage: node scripts/intel.mjs <graph|content|images|all|fix-plan|compare|search|keywords|logs|ai-bots|citability|cwv|extract|monitor|monitor-plan|migration|not-found|a11y|security|local|ecommerce|llms|llms-validate|prompts|plugins|client-report|byok> <target> [target2] ' +
     '[--base https://example.com] [--framework next|astro|wordpress|shopify|hugo|static] [--redirects pairs.csv] ' +
     '[--previous older.csv] [--map link-map.html] [--sitemap sitemap.xml] [--robots robots.txt] [--chrome path] [--psi] ' +
@@ -377,6 +380,71 @@ if (command === 'compare') {
     console.log(`Score ${audit.score}/100 — client report written to ${flagVal('--html')} (open it and Print → Save as PDF)`);
   }
   process.exit(0);
+
+} else if (command === 'functions') {
+  result = analyzeFunctionRegistry();
+} else if (command === 'prompt-library') {
+  result = promptLibrary({ brand: flagVal('--brand') || 'your brand', topic: flagVal('--topic') || targets[0] || 'your topic',
+    location: flagVal('--location') || '', competitors: (flagVal('--competitors') || '').split(',').map(x=>x.trim()).filter(Boolean) });
+} else if (['backlinks','ranks','citations','analytics','reviews','feed'].includes(command)) {
+  const text = await readFile(targets[0], 'utf8');
+  if (command === 'backlinks') {
+    const prev = flagVal('--previous-import') ? parseBacklinks(await readFile(flagVal('--previous-import'),'utf8')) : null;
+    const comp = flagVal('--competitor-import') ? parseBacklinks(await readFile(flagVal('--competitor-import'),'utf8')) : null;
+    result = analyzeBacklinks(parseBacklinks(text), { previous: prev, competitor: comp, brand: flagVal('--brand') || '' });
+  } else if (command === 'ranks') result = analyzeRanks(parseRanks(text));
+  else if (command === 'citations') result = analyzeCitations(parseCitations(text), { brand: flagVal('--brand') || '', domain: flagVal('--domain') || '' });
+  else if (command === 'analytics') result = analyzeAnalytics(parseAnalytics(text));
+  else if (command === 'reviews') result = analyzeReviews(text);
+  else result = analyzeFeed(text);
+} else if (command === 'history' || command === 'dashboard') {
+  const audits = [];
+  for (const f of targets) audits.push(JSON.parse(await readFile(f,'utf8')));
+  result = analyzeHistory(audits);
+  if (command === 'dashboard') {
+    const out = flagVal('--html') || 'mendserp-dashboard.html';
+    await writeFile(out, renderDashboard(result));
+    console.error(`Dashboard written to ${out} (local static HTML, no data uploaded)`);
+    result.dashboardFile = out;
+  }
+} else if (command === 'robots-test') {
+  const robots = await readFile(flagVal('--robots-file') || targets[0], 'utf8');
+  result = robotsTest(robots, flagVal('--target') || targets[1] || '/', flagVal('--agent') || 'Googlebot');
+} else if (['suite','templates','topical-map','clusters','brief','content-gap','generate','roadmap'].includes(command)) {
+  const { dir, pages } = await loadPages(targets[0], { base });
+  if (!pages.length) { console.error(`No .html pages found in ${targets[0]}`); process.exit(2); }
+  for (const pg of pages) pg.html = await readFile(pg.file, 'utf8');
+  const opts = { base: base || 'https://example.com', brand: flagVal('--brand') || '',
+    siteName: flagVal('--site-name') || flagVal('--brand') || 'Your Site',
+    locales: (flagVal('--locales') || '').split(',').map(x=>x.trim()).filter(Boolean) };
+  if (command === 'suite') result = analyzeAllSuite(pages, opts);
+  else if (command === 'templates') result = analyzeTemplates(pages);
+  else if (command === 'topical-map') result = topicalMap(pages);
+  else if (command === 'clusters') {
+    let serp = null;
+    if (flagVal('--serp')) { serp = {}; for (const line of (await readFile(flagVal('--serp'),'utf8')).split(/\r?\n/)) {
+      const [kw, urls] = line.split('\t'); if (kw && urls) serp[kw.trim()] = urls.split(/[;,]/).map(x=>x.trim()); } }
+    const kws = flagVals('--keyword').length ? flagVals('--keyword')
+      : pages.flatMap(pg => [pg.title, ...pg.headings.map(h=>h.text)]).filter(Boolean);
+    result = clusterKeywords(kws, { serp });
+  }
+  else if (command === 'brief') result = contentBrief(flagVal('--keyword') || flagVal('--topic') || 'your topic', pages);
+  else if (command === 'content-gap') {
+    if (!flagVal('--competitor-dir')) { console.error('content-gap needs --competitor-dir <folder of competitor pages you saved>'); process.exit(2); }
+    const comp = await loadPages(flagVal('--competitor-dir'), {});
+    result = competitorContentGap(pages, comp.pages);
+  }
+  else if (command === 'generate') {
+    result = generateFiles(pages, opts);
+    if (args.includes('--write')) {
+      for (const f of result.files) { const dest = join(dir, f.path);
+        try { await stat(dest); console.error(`SKIP (already exists, never overwritten): ${f.path}`); }
+        catch { await mkdir(dirname(dest), { recursive: true }); await writeFile(dest, f.content, { flag: 'wx' }); console.error(`Created ${f.path}`); } }
+    } else console.error('Dry run — nothing written. Re-run with --write to create files under mendserp-fixes/ (never overwrites).');
+  }
+  else { const s = analyzeSuite(pages, opts); result = roadmap(s.issues, { owner: flagVal('--owner') || '' });
+    if (flagVal('--csv')) await writeFile(flagVal('--csv'), result.taskCsv); }
+  for (const pg of pages) delete pg.html;
 } else if (command === 'keywords') {
   const { pages } = await loadPages(targets[0], { base });
   if (!pages.length) { console.error(`No .html pages found in ${targets[0]}`); process.exit(2); }
@@ -409,8 +477,10 @@ if (command === 'compare') {
     if (flagVal('--redirects')) redirects = parseRedirectCsv(await readFile(flagVal('--redirects'), 'utf8'));
     const plan = frameworkFixPlan(pages, { framework, base, redirects, graph });
     if (command === 'fix-plan') result = plan;
-    else result = combineIntel([graph, analyzeContent(pages),
-      analyzeImages(pages, { fileInfo }), analyzeKeywordSuggestions(pages), plan]);
+    else { for (const pg of pages) pg.html = await readFile(pg.file, 'utf8');
+      result = combineIntel([graph, analyzeContent(pages), analyzeImages(pages, { fileInfo }),
+        analyzeKeywordSuggestions(pages), analyzeAllSuite(pages, { base: base || 'https://example.com' }), plan]);
+      for (const pg of pages) delete pg.html; }
     // Dry-run diff for planned files; --write creates them under
     // mendserp-fixes/ and never overwrites an existing file.
     const write = args.includes('--write');

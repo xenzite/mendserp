@@ -381,3 +381,7 @@ ranking guarantees. There are 31:
 Install routes per agent (Claude Code, Codex, Cursor, Gemini CLI, Copilot,
 Windsurf, plain CLI) are in [INSTALL.md](INSTALL.md). The ranking playbook
 the skills point to is [RANKING-PLAYBOOK.md](RANKING-PLAYBOOK.md).
+
+## Suite (v1.5) — 100 functions
+
+See `docs/SUITE.md` and `docs/100-FUNCTIONS.md`. Commands: `functions`, `suite`, `templates`, `topical-map`, `clusters`, `brief`, `content-gap`, `generate`, `roadmap`, `backlinks`, `ranks`, `citations`, `analytics`, `reviews`, `feed`, `history`, `dashboard`, `prompt-library`, `robots-test`.

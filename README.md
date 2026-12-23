@@ -16,8 +16,8 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.4.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.4.0"/></a>
-<a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.5.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.5.0"/></a>
+<a href="#-32-skills"><img src="https://img.shields.io/badge/Skills-32-3d0185?style=for-the-badge&labelColor=1e023f" alt="32 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
 
@@ -33,7 +33,7 @@
 
 </div>
 
-Most SEO tools hand you a long report and leave the work to you. Mendserp is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, backed by **31 skills** and **25 specialist agents**, maps your internal-link graph, reads content and images in depth, compares you with a competitor crawl, prioritizes your Search Console data, writes framework-aware fix plans (Next/Astro/WordPress/Shopify/Hugo), then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+Most SEO tools hand you a long report and leave the work to you. Mendserp is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, backed by **32 skills** and **25 specialist agents**, maps your internal-link graph, reads content and images in depth, compares you with a competitor crawl, prioritizes your Search Console data, writes framework-aware fix plans (Next/Astro/WordPress/Shopify/Hugo), then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
 <div align="center">
 
@@ -148,6 +148,7 @@ node scripts/intel.mjs prompts --brand "Your Brand" --domain example.com   # BYO
 node scripts/intel.mjs byok commoncrawl example.com                        # Tier-D BYOK, dry-run default
 node scripts/audit.mjs ./my-site --depth --client-report client.html --client "Acme Ltd" --lang es
 # Content + keyword suggestions (v1.4): what to write next, which keywords to target
+# Suite (v1.5): 100 functions — intel functions|suite|backlinks|ranks|citations|analytics|reviews|feed|generate|dashboard|roadmap
 node scripts/intel.mjs keywords ./my-site --search gsc-queries.csv   # no invented volume; your real data only
 node scripts/audit.mjs ./my-site --keywords                          # problems + content plan inside the audit
 
@@ -160,7 +161,7 @@ python3 python/mendserp.py ./my-site --json
 
 ## ✦ Install in your AI tool
 
-Each tool gets its native instruction file, all pointing at the same **31 skills** in [`skills/`](skills/) and **25 specialist agents** in [`agents/`](agents/README.md).
+Each tool gets its native instruction file, all pointing at the same **32 skills** in [`skills/`](skills/) and **25 specialist agents** in [`agents/`](agents/README.md).
 
 | AI tool | Instruction file |
 | --- | --- |
@@ -177,9 +178,9 @@ Full per-tool setup: **[docs/INSTALL.md](docs/INSTALL.md)** — then just ask yo
 
 ---
 
-## ✦ 31 skills
+## ✦ 32 skills
 
-Mendserp ships **31 skills** in [`skills/`](skills/) — one focused playbook per SEO job, from a 60-second audit to drift monitoring after every deploy. Every skill leads with the **visual percent summary**, then **Problem → Why → Solution code → Steps 1-2-3 → Verify**, and never guarantees rankings.
+Mendserp ships **32 skills** in [`skills/`](skills/) — one focused playbook per SEO job, from a 60-second audit to drift monitoring after every deploy. Every skill leads with the **visual percent summary**, then **Problem → Why → Solution code → Steps 1-2-3 → Verify**, and never guarantees rankings.
 
 `seo-accessibility` · `seo-ai-citation` · `seo-analytics` · `seo-backlinks` · `seo-competitor` · `seo-content` · `seo-drift` · `seo-duplicate` · `seo-ecommerce` · `seo-fix` · `seo-geo` · `seo-hreflang` · `seo-images` · `seo-internal-links` · `seo-keywords` · `seo-local` · `seo-mobile` · `seo-news` · `seo-performance` · `seo-plan` · `seo-programmatic` · `seo-quick` · `seo-rank` · `seo-redirects` · `seo-schema` · `seo-security` · `seo-sitemap` · `seo-social-meta` · `seo-technical` · `seo-video` · `seo-voice`
 
@@ -201,7 +202,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 
 | Area | What Mendserp does |
 | --- | --- |
-| 31 skills | One playbook per job — audit, fix, schema, GEO/AI citation, keywords, competitor, hreflang, sitemap, social meta, voice, programmatic, drift and more; see [`skills/`](skills/) |
+| 32 skills | One playbook per job — audit, fix, schema, GEO/AI citation, keywords, competitor, hreflang, sitemap, social meta, voice, programmatic, drift and more; see [`skills/`](skills/) |
 | 25 specialist agents | Technical, content, schema, GEO/AI-search, performance, local, e-commerce, international, backlinks, fixer, keyword, competitor, images, video, news, app-store, accessibility, security, analytics, conversion, internal linking, duplicate content, redirects, mobile, crawl/indexing — see [agents/README.md](agents/README.md) |
 | SEO audit | 31 checks scored out of 100 (weights published in [docs/SCORING.md](docs/SCORING.md); a `noindex` or blocked search crawler is a 🔴 critical warning that caps the score at 49): title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity + reciprocal/x-default site check, JS-rendering shell warning (Next/Nuxt/Astro/Angular/Vite SPA), schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Rendered diff (optional) | `--render` renders the page in your system Chrome/Chromium (headless, nothing downloaded, zero dependencies stay zero) and diffs served HTML vs post-JavaScript DOM — words/links/images and title/meta/canonical/H1/social tags marked only-rendered when crawlers reading raw HTML would miss them. The score still grades the served HTML; no Chrome installed = audit runs as before with setup instructions |

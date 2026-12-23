@@ -23,6 +23,7 @@ import { crawlSite } from './crawl.mjs';
 import { loadConfig, configDirForTarget } from './config.mjs';
 import { buildLinkGraph, analyzeContent, analyzeImages, frameworkFixPlan, combineIntel } from './intel.mjs';
 import { analyzeKeywordSuggestions } from './keywords.mjs';
+import { analyzeAllSuite, analyzeFunctionRegistry } from './suite.mjs';
 import { loadPages, detectForDir, FRAMEWORKS } from './load-pages.mjs';
 import { MENDSERP_VERSION } from './workflow.mjs';
 
@@ -98,7 +99,7 @@ export const MCP_TOOLS = [
         target: str('Local site folder (or one HTML file)'),
         base: str('Production base URL, e.g. https://example.com'),
         framework: { type: 'string', enum: FRAMEWORKS, description: 'Force framework (default auto-detect)' },
-        mode: { type: 'string', enum: ['all', 'graph', 'content', 'images', 'keywords', 'fix-plan'], description: 'Which analysis to run (default all)' },
+        mode: { type: 'string', enum: ['all', 'graph', 'content', 'images', 'keywords', 'fix-plan', 'suite', 'functions'], description: 'Which analysis to run (default all)' },
       },
     },
   },
@@ -211,8 +212,8 @@ async function runIntel(args) {
   if (/^https?:\/\//.test(target)) throw new ToolError('intel needs a local site folder (it reads your files); crawl a live site with the crawl tool');
   const base = args.base ? String(args.base).replace(/\/$/, '') : null;
   const mode = args.mode || 'all';
-  if (!['all', 'graph', 'content', 'images', 'keywords', 'fix-plan'].includes(mode))
-    throw new ToolError('mode must be all|graph|content|images|keywords|fix-plan');
+  if (!['all', 'graph', 'content', 'images', 'keywords', 'fix-plan', 'suite', 'functions'].includes(mode))
+    throw new ToolError('mode must be all|graph|content|images|keywords|fix-plan|suite|functions');
   if (args.framework && !FRAMEWORKS.includes(args.framework))
     throw new ToolError(`framework must be one of ${FRAMEWORKS.join(', ')}`);
   const { dir, pages, fileInfo } = await loadPages(target, { base });
@@ -222,10 +223,13 @@ async function runIntel(args) {
   if (mode === 'content') return analyzeContent(pages);
   if (mode === 'keywords') return analyzeKeywordSuggestions(pages);
   if (mode === 'images') return analyzeImages(pages, { fileInfo });
+  if (mode === 'functions') return analyzeFunctionRegistry();
+  if (mode === 'suite') { for (const pg of pages) pg.html = await readFile(pg.file, 'utf8'); const r = analyzeAllSuite(pages, { base: base || 'https://example.com' }); for (const pg of pages) delete pg.html; return r; }
   const framework = await detectForDir(dir, pages, args.framework || null);
   const plan = frameworkFixPlan(pages, { framework, base, graph });
   if (mode === 'fix-plan') return { ...plan, dryRun: true, note: 'Suggested files only — nothing written or merged. Create them with: node scripts/intel.mjs fix-plan <dir> --write' };
-  return combineIntel([graph, analyzeContent(pages), analyzeImages(pages, { fileInfo }), analyzeKeywordSuggestions(pages), plan]);
+  for (const pg of pages) pg.html = await readFile(pg.file, 'utf8'); const suite = analyzeAllSuite(pages, { base: base || 'https://example.com' }); for (const pg of pages) delete pg.html;
+  return combineIntel([graph, analyzeContent(pages), analyzeImages(pages, { fileInfo }), analyzeKeywordSuggestions(pages), suite, plan]);
 }
 
 const RUNNERS = { audit: runAudit, 'fix-plan': runFixPlan, drift: runDrift, crawl: runCrawl, intel: runIntel };

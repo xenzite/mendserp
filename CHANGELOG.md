@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-12-23
+
+- **100-function master registry** (`docs/100-FUNCTIONS.md`, `intel functions`): 55 existing v1.4 functions count toward the 100, 45 new, no duplicates.
+- New suite: template grouping, audit history + local dashboard, backlink import/new-lost/link-gap/anchor risk, rank import/visibility/SERP-feature/local-grid, keyword + SERP-overlap clusters, content brief, topical map, refresh queue, competitor content gap, entity consistency, citation import share-of-voice + sentiment, prompt library, answer extractability, brand fact sheet/llms-full, GA4/analytics + ROI import, review import, NAP, product-feed validator, merchant consistency, video/image/news sitemaps, breadcrumb/FAQ schema, robots generator+tester, sitemap generator/index, hreflang generator, snippet pixel width, social preview, manifest, asset/font, mixed-content, faceted-parameter and pagination audits, roadmap/task board.
+- Honesty: backlink/rank/citation/traffic/revenue data is user import or BYOK only — no invented index/volume/traffic. MCP `intel mode=suite|functions`; `intel all` includes suite. New `seo-suite` skill (32 skills).
+
 ## 1.4.0 — 2026-12-23
 
 Content + keyword suggestions release. Original implementation, zero dependencies stay zero.
