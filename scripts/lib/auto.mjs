@@ -13,7 +13,7 @@ import { analyzeKeywordSuggestions } from './keywords.mjs';
 import { analyzeAllSuite, generateFiles, roadmap as buildRoadmap } from './suite.mjs';
 import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
 
-export const AUTO_VERSION = '2.0.0';
+export const AUTO_VERSION = '2.0.1';
 export const EXCLUDED_CHECKS = [
   { id: 'backlinks', name: 'Backlink profile & link gap', why: 'Needs a backlink index; no public URL exposes it.', how: 'Import an Ahrefs/Semrush/GSC CSV: mendserp intel backlinks export.csv' },
   { id: 'keyword-volume-rank', name: 'Keyword search volume & live rank tracking', why: 'Needs a keyword database / rank tracker; Mendserp never invents volume.', how: 'Import GSC/Bing CSV (intel keywords --search) or a rank export (intel ranks).' },

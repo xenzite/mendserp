@@ -1,6 +1,6 @@
 {
   "name": "mendserp",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. v2 URL-only zero-input audit: one URL, no files or API keys. Zero dependencies, 100 functions.",
   "type": "module",
   "bin": {

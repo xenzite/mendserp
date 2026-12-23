@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 — 2026-12-23
+
+- **Claude Code marketplace:** `.claude-plugin/marketplace.json` (marketplace `xenzite`, plugin `mendserp`, source `./`) — install with `claude plugin marketplace add xenzite/mendserp` then `claude plugin install mendserp@xenzite`, or in-session `/plugin install mendserp --marketplace xenzite/mendserp`. Plugin now bundles `.mcp.json` (`${CLAUDE_PLUGIN_ROOT}/scripts/mcp.mjs`) so MCP tools load with the plugin. Anthropic directory submission requires a paid claude.ai plan (owner step at claude.ai/directory/manage).
+
 ## 2.0.0 — 2026-12-23
 
 - **URL-only zero-input audit is now the default:** `mendserp https://example.com` (or `--lang bn --html report.html`, `--json`) runs the full pipeline with no files, logs or API keys — Phase 1 preflight (http/https + www variants, TLS expiry, headers), Phase 2 auto-discovery (robots.txt, sitemap, llms.txt, llms-full.txt, manifest, security.txt, favicon), Phase 3 smart crawl (default 50 pages / depth 3, framework fingerprint WordPress/Shopify/Next/Nuxt/Astro/Hugo/Static, rendered-vs-served diff when Chrome exists), Phase 4 deep analyzers (technical, content, graph, schema, AEO/GEO citability, assets, accessibility, security, local/e-commerce, keywords, suite), Phase 5 generated robots/sitemap/llms/llms-full + schema files (dry-run content), Phase 6 pillar + per-engine scores and roadmap. `--no-auto`/`--single` keeps the one-page audit; `--crawl`/`--ci` unchanged.

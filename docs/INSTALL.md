@@ -47,7 +47,16 @@ Any AI assistant that can run shell commands can use Mendserp this way: point it
 
 ## Claude Code
 
-Mendserp ships as a Claude Code plugin (`.claude-plugin/plugin.json`, skills in `skills/`). Once it is listed in a marketplace, install it from there; until then, clone the repo and ask Claude Code to follow `AGENTS.md`, or run the CLI above. Then just ask: *"Run an SEO audit on my site and fix what's safe."*
+Mendserp ships as a Claude Code plugin with its own marketplace (`.claude-plugin/marketplace.json`). Install it:
+
+```bash
+claude plugin marketplace add xenzite/mendserp
+claude plugin install mendserp@xenzite
+```
+
+Or inside a Claude Code session: `/plugin install mendserp --marketplace xenzite/mendserp`.
+
+Then just ask: *"Run an SEO audit on https://example.com and fix what's safe."* Skills run as `/mendserp:seo-quick`, `/mendserp:seo-fix`, etc. The plugin bundles the MCP server (`.mcp.json`). Update later with `claude plugin update mendserp@xenzite`.
 
 ## Codex
 
