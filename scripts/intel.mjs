@@ -19,7 +19,18 @@
 //   node scripts/intel.mjs extract   <dir|file.html> --rule name=css:h1 [--rule price=regex:/\\$(\\d+)/] [--rules rules.json]
 //   node scripts/intel.mjs monitor   baseline.json current.json [--max-drop 5] [--fail-under 80] [--send] [--payload-out dir] [--ci]
 //   node scripts/intel.mjs monitor-plan <url> [--schedule "0 6 * * *"] [--write]
-// Common: --json --out report.md --html report.html --csv report.csv
+// v1.3 Depth+Distribution:
+//   node scripts/intel.mjs migration old-urls.txt new-urls.txt [--redirects map.csv] [--verify --base https://new] [--map-out redirects.csv]
+//   node scripts/intel.mjs not-found broken.csv|access.log|crawl.json --known-urls live.txt [--map-out redirects.csv]
+//   node scripts/intel.mjs a11y <dir>            static-HTML accessibility depth
+//   node scripts/intel.mjs security <url|headers.txt|dir>
+//   node scripts/intel.mjs local|ecommerce <dir> NAP/schema/faceted/pagination depth
+//   node scripts/intel.mjs llms <dir> [--write]  generate+validate llms.txt (honest limits)
+//   node scripts/intel.mjs prompts --brand X --domain example.com [--provider openai] [--live]  BYOK sample, dry-run default
+//   node scripts/intel.mjs plugins <dir>         community checks from mendserp.config.json
+//   node scripts/intel.mjs client-report audit.json --client Name [--logo url] --html client.html
+//   node scripts/intel.mjs byok <commoncrawl|openpagerank|dataforseo|rank> <domain> [--keyword x] [--live]
+// Common: --json --out report.md --html report.html --csv report.csv --lang bn|es|hi|pt|fr|de
 // Logs are read locally and never uploaded. PSI/alert secrets come from env
 // only (MENDSERP_PSI_KEY, MENDSERP_WEBHOOK_URL, MENDSERP_TELEGRAM_*,
 // MENDSERP_EMAIL_WEBHOOK_URL, MENDSERP_ALERT_EMAIL) and are never printed.
@@ -34,21 +45,34 @@ import { parseLogs, analyzeLogs, analyzeAiBots, knownUrlsFrom, analyzeCitability
   extractCustom, extractionCsv, parseRuleFlag, measureCwvChrome, analyzeAssets,
   buildCwvResult, fetchPsi, evaluateMonitor, buildAlertPayloads, sendAlerts,
   generateMonitorPlan } from './lib/logs-ai.mjs';
+import { analyzeMigration, analyze404Monitor, analyzeAccessibility,
+  analyzeSecurityHeaders, analyzeSecurityConfigFiles, fetchSecurityHeaders,
+  analyzeLocalEcommerce, generateLlmsTxt, validateLlmsTxt, parseUrlList,
+  parseHeadersText, verifyRedirects } from './lib/depth.mjs';
+import { runPromptSpotCheck, loadPlugins, runPluginChecks, renderClientReport,
+  renderClientMarkdown, runByokProvider, PROMPT_PROVIDERS, BYOK_PROVIDERS } from './lib/distribution.mjs';
+import { redirectFiles } from './lib/intel.mjs';
+import { loadConfig } from './lib/config.mjs';
+import { localizedIntelSummary, normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 
 const args = process.argv.slice(2);
 const VALUE_FLAGS = ['--base', '--out', '--html', '--csv', '--map', '--framework',
   '--redirects', '--previous', '--label-a', '--label-b', '--sitemap', '--known',
   '--robots', '--chrome', '--psi-strategy', '--rule', '--rules', '--max-drop',
   '--fail-under', '--max-regressions', '--payload-out', '--schedule', '--target',
-  '--settle-ms', '--cpu-throttle'];
+  '--settle-ms', '--cpu-throttle', '--lang', '--map-out', '--map-format', '--brand',
+  '--domain', '--prompt', '--prompts', '--provider', '--model', '--keyword',
+  '--client', '--logo', '--prepared-by', '--config', '--known-urls', '--topic'];
 const flagVals = name => args.flatMap((a, i) => a === name ? [args[i + 1]] : []);
 const flagVal = name => { const i = args.indexOf(name); return i > -1 ? args[i + 1] : null; };
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
 const [command, ...targets] = positional;
 const COMMANDS = ['graph', 'content', 'images', 'all', 'fix-plan', 'compare', 'search',
-  'logs', 'ai-bots', 'citability', 'cwv', 'extract', 'monitor', 'monitor-plan'];
-if (!COMMANDS.includes(command) || !targets.length) {
-  console.error('Usage: node scripts/intel.mjs <graph|content|images|all|fix-plan|compare|search|logs|ai-bots|citability|cwv|extract|monitor|monitor-plan> <target> [target2] ' +
+  'logs', 'ai-bots', 'citability', 'cwv', 'extract', 'monitor', 'monitor-plan',
+  'migration', 'not-found', 'a11y', 'security', 'local', 'ecommerce', 'llms',
+  'llms-validate', 'prompts', 'plugins', 'client-report', 'byok'];
+if (!COMMANDS.includes(command) || (!targets.length && command !== 'prompts')) {
+  console.error('Usage: node scripts/intel.mjs <graph|content|images|all|fix-plan|compare|search|logs|ai-bots|citability|cwv|extract|monitor|monitor-plan|migration|not-found|a11y|security|local|ecommerce|llms|llms-validate|prompts|plugins|client-report|byok> <target> [target2] ' +
     '[--base https://example.com] [--framework next|astro|wordpress|shopify|hugo|static] [--redirects pairs.csv] ' +
     '[--previous older.csv] [--map link-map.html] [--sitemap sitemap.xml] [--robots robots.txt] [--chrome path] [--psi] ' +
     '[--rule name=css:h1] [--rules rules.json] [--max-drop 5] [--fail-under 80] [--send] [--payload-out dir] [--ci] ' +
@@ -168,6 +192,187 @@ if (command === 'compare') {
         await writeFile(f.path, f.content, { flag: 'wx' }); console.error(`Created ${f.path}`); }
     }
   } else console.error('Dry run — nothing written. Re-run with --write to create the plan files (existing files are never overwritten).');
+
+} else if (command === 'migration' || command === 'not-found') {
+  // #18 migration old vs new / #21 404 monitor. Inputs: URL lists
+  // (txt/csv/sitemap/JSON), a redirect map CSV, and for not-found a
+  // server log or crawl JSON. --map-out writes the redirect map CSV;
+  // --map-format netlify|apache|nginx|next|wordpress picks a format.
+  const readList = async f => parseUrlList(await readFile(f, 'utf8'));
+  let redirects = [];
+  if (flagVal('--redirects')) redirects = parseRedirectCsv(await readFile(flagVal('--redirects'), 'utf8'));
+  if (command === 'migration') {
+    if (targets.length < 2) { console.error('migration needs old and new URL lists: node scripts/intel.mjs migration old.txt new.txt [--redirects map.csv] [--verify --base https://new-domain]'); process.exit(2); }
+    const oldUrls = await readList(targets[0]);
+    const newUrls = await readList(targets[1]);
+    let verify = null;
+    if (args.includes('--verify')) {
+      if (!base) { console.error('--verify needs --base https://your-new-domain (old URLs are fetched there)'); process.exit(2); }
+      verify = await verifyRedirects(oldUrls, base, { allowPrivate: args.includes('--allow-private') });
+    }
+    result = analyzeMigration({ oldUrls, newUrls, redirects, verify });
+  } else {
+    const raw = await readFile(targets[0], 'utf8');
+    let broken;
+    if (/\.log(\.|$)/i.test(targets[0]) || /^\S+ \S+ \S+ \[/m.test(raw)) {
+      const parsed = parseLogs(raw);
+      const byUrl = new Map();
+      for (const e of parsed.entries) {
+        if (e.status !== 404 && e.status !== 410) continue;
+        const cur = byUrl.get(e.url) || { url: e.url, status: e.status, hits: 0, referrer: e.referrer || null };
+        cur.hits++; if (!cur.referrer && e.referrer) cur.referrer = e.referrer;
+        byUrl.set(e.url, cur);
+      }
+      broken = [...byUrl.values()];
+      if (!broken.length) console.error('not-found: no 404/410 entries in that log sample');
+    } else {
+      broken = parseUrlList(raw).filter(u => u.status == null || u.status >= 400);
+    }
+    if (!flagVal('--known-urls')) { console.error('not-found needs --known-urls live.txt (sitemap.xml, URL list, or crawl JSON of live pages)'); process.exit(2); }
+    const liveUrls = await readList(flagVal('--known-urls'));
+    result = analyze404Monitor({ broken, liveUrls, redirects });
+  }
+  if (flagVal('--map-out')) {
+    const format = flagVal('--map-format') || 'csv';
+    let content;
+    if (format === 'csv') {
+      content = 'from,to,status,confidence,reason\n' + result.redirectMap
+        .map(r => [r.from, r.to, r.status, r.confidence, `"${String(r.reason).replace(/"/g, '""')}"`].join(',')).join('\n') + '\n';
+    } else {
+      const files = redirectFiles(result.redirectMap);
+      const pick = files.find(f => f.path.includes(format));
+      if (!pick) { console.error(`--map-format must be csv|netlify|apache|nginx|next|wordpress`); process.exit(2); }
+      content = pick.content;
+    }
+    await writeFile(flagVal('--map-out'), content);
+    console.error(`Redirect map (${result.redirectMap.length} rule(s), ${format}) written to ${flagVal('--map-out')} — review suggestions before shipping`);
+  }
+} else if (['a11y', 'local', 'ecommerce', 'llms', 'plugins'].includes(command)) {
+  const { dir, pages } = await loadPages(targets[0], { base });
+  if (!pages.length) { console.error(`No .html pages found in ${targets[0]}`); process.exit(2); }
+  for (const pg of pages) pg.html = await readFile(pg.file, 'utf8');
+  if (command === 'a11y') result = analyzeAccessibility(pages);
+  else if (command === 'local' || command === 'ecommerce')
+    result = analyzeLocalEcommerce(pages, { mode: command });
+  else if (command === 'plugins') {
+    let config = null, configPath = null;
+    try { ({ config, path: configPath } = await loadConfig({ explicit: flagVal('--config'), targetDir: dir })); }
+    catch (e) { console.error(e.message); process.exit(2); }
+    const paths = config?.plugins || [];
+    if (!paths.length) {
+      console.error('No plugins configured. Add "plugins": ["./my-checks.mjs"] to mendserp.config.json — see docs/PLUGINS.md and examples/example-plugin.mjs');
+      process.exit(2);
+    }
+    const { plugins, errors } = await loadPlugins(paths, { baseDir: config.configDir || dir });
+    if (errors.length) { for (const e of errors) console.error(e); process.exit(2); }
+    console.error(`Loaded ${plugins.length} plugin(s) from ${configPath} — local code, runs with your permissions`);
+    result = await runPluginChecks(plugins, pages);
+  } else { // llms: validate existing, generate preview; --write creates
+    let existing = null;
+    try { existing = await readFile(join(dir, 'llms.txt'), 'utf8'); } catch { /* none */ }
+    const generated = generateLlmsTxt(pages, { base });
+    if (existing != null && !args.includes('--generate')) {
+      result = validateLlmsTxt(existing, { knownUrls: pages.map(pg => pg.url) });
+      result.summary['existing file'] = join(dir, 'llms.txt');
+    } else {
+      result = validateLlmsTxt(generated, { knownUrls: pages.map(pg => pg.url) });
+      result.title = 'llms.txt generated from your pages + validated (#25)';
+      result.generated = generated;
+      console.error('Generated llms.txt preview (from your real titles/descriptions):\n' + generated);
+    }
+    if (args.includes('--write')) {
+      const dest = existing != null ? join(dir, 'mendserp-fixes', 'llms.txt') : join(dir, 'llms.txt');
+      await mkdir(dirname(dest), { recursive: true });
+      try {
+        await writeFile(dest, generated, { flag: 'wx' });
+        console.error(`Created ${dest}${existing != null ? ' (existing llms.txt never overwritten — review and replace manually)' : ''}`);
+      } catch { console.error(`SKIP (already exists, never overwritten): ${dest}`); }
+    } else if (existing == null) {
+      console.error('Dry run — nothing written. Re-run with --write to create llms.txt.');
+    }
+  }
+  for (const pg of pages) delete pg.html;
+} else if (command === 'llms-validate') {
+  const text = await readFile(targets[0], 'utf8');
+  let knownUrls = null;
+  if (flagVal('--known-urls')) knownUrls = parseUrlList(await readFile(flagVal('--known-urls'), 'utf8'));
+  result = validateLlmsTxt(text, { knownUrls });
+} else if (command === 'security') {
+  const target = targets[0];
+  if (/^https?:\/\//i.test(target)) {
+    try { result = await fetchSecurityHeaders(target, { allowPrivate: args.includes('--allow-private') }); }
+    catch (e) { console.error(`security: ${e.message}`); process.exit(2); }
+  } else {
+    const st = await stat(target).catch(() => null);
+    if (st?.isDirectory()) {
+      const files = {};
+      for (const name of ['_headers', 'vercel.json', '.htaccess', 'nginx.conf', 'netlify.toml']) {
+        try { files[name] = await readFile(join(target, name), 'utf8'); } catch { /* absent */ }
+      }
+      result = analyzeSecurityConfigFiles(files);
+    } else {
+      const parsed = parseHeadersText(await readFile(target, 'utf8'));
+      result = analyzeSecurityHeaders({ url: flagVal('--target') || parsed.url || '(headers file)',
+        headers: parsed.headers, status: parsed.status });
+    }
+  }
+} else if (command === 'prompts' || command === 'byok') {
+  // BYOK: keys from env only, dry-run default, --live explicit.
+  try {
+    if (command === 'prompts') {
+      const brand = flagVal('--brand');
+      const domain = flagVal('--domain') || targets[0];
+      if (!brand || !domain) { console.error('prompts needs --brand "Your Brand" --domain example.com [--provider ' + Object.keys(PROMPT_PROVIDERS).join('|') + '] [--prompt "…"] [--prompts file.txt] [--live]'); process.exit(2); }
+      let prompts = flagVals('--prompt');
+      if (flagVal('--prompts'))
+        prompts = prompts.concat((await readFile(flagVal('--prompts'), 'utf8')).split(/\r?\n/).map(l => l.trim()).filter(Boolean));
+      result = await runPromptSpotCheck({ brand, domain, prompts,
+        provider: flagVal('--provider') || 'openai', model: flagVal('--model'),
+        dryRun: !args.includes('--live') });
+      targetLabel = `${brand} (${domain})`;
+    } else {
+      const provider = targets[0], domain = targets[1] || flagVal('--domain');
+      if (!BYOK_PROVIDERS[provider] || !domain) {
+        console.error('byok needs a provider and domain: node scripts/intel.mjs byok <' +
+          Object.keys(BYOK_PROVIDERS).join('|') + '> example.com [--keyword "…"] [--live]');
+        process.exit(2);
+      }
+      result = await runByokProvider(provider, { domain, keywords: flagVals('--keyword'),
+        dryRun: !args.includes('--live') });
+      targetLabel = domain;
+    }
+  } catch (e) { console.error(`${command}: ${e.message}`); process.exit(2); }
+} else if (command === 'client-report') {
+  let audit;
+  try { audit = JSON.parse(await readFile(targets[0], 'utf8')); }
+  catch (e) { console.error(`client-report: cannot read ${targets[0]} (${e.message}). Create one with: node scripts/audit.mjs <site> --json > audit.json`); process.exit(2); }
+  if (typeof audit.score !== 'number') { console.error('client-report needs a full audit JSON (audit --json), not --ci output'); process.exit(2); }
+  let reportCfg = {};
+  try {
+    const { config } = await loadConfig({ explicit: flagVal('--config'), targetDir: null });
+    reportCfg = config?.report || {};
+  } catch (e) { console.error(e.message); process.exit(2); }
+  const opts = { target: audit.target || targets[0],
+    client: flagVal('--client') || reportCfg.client || null,
+    logo: flagVal('--logo') || reportCfg.logo || null,
+    preparedBy: flagVal('--prepared-by') || reportCfg.preparedBy || null,
+    footer: reportCfg.footer || null };
+  if (flagVal('--html')) {
+    await writeFile(flagVal('--html'), renderClientReport(audit, opts));
+    console.error(`Client report (print/PDF-ready) written to ${flagVal('--html')}`);
+  }
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ client: opts.client, score: audit.score,
+      jobs: renderClientMarkdown(audit, opts).split('\n').filter(l => l.startsWith('| JOB')).length }, null, 2));
+  } else if (flagVal('--out')) {
+    await writeFile(flagVal('--out'), renderClientMarkdown(audit, opts));
+    console.log(`Client report summary written to ${flagVal('--out')}`);
+  } else if (!flagVal('--html')) {
+    console.log(renderClientMarkdown(audit, opts));
+  } else {
+    console.log(`Score ${audit.score}/100 — client report written to ${flagVal('--html')} (open it and Print → Save as PDF)`);
+  }
+  process.exit(0);
 } else {
   const forcedFramework = flagVal('--framework');
   if (forcedFramework && !FRAMEWORKS.includes(forcedFramework)) {
@@ -226,7 +431,12 @@ if (flagVal('--html')) await writeFile(flagVal('--html'), renderIntelHtml(result
 if (args.includes('--json')) {
   console.log(JSON.stringify({ target: targetLabel, ...result }, null, 2));
 } else {
-  const report = renderIntelMarkdown(result, targetLabel);
+  let report = renderIntelMarkdown(result, targetLabel);
+  const lang = flagVal('--lang');
+  if (lang) {
+    if (!normalizeLang(lang)) { console.error(`--lang must be one of: ${SUPPORTED_LANGS.join(', ')}`); process.exit(2); }
+    report += localizedIntelSummary(result, lang);
+  }
   if (flagVal('--out')) {
     await writeFile(flagVal('--out'), report);
     console.log(`${result.title}: health ${result.health}% — report written to ${flagVal('--out')}`);

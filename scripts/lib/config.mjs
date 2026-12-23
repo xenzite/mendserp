@@ -38,7 +38,7 @@ import { join, dirname, resolve } from 'node:path';
 
 export const CONFIG_FILENAME = 'mendserp.config.json';
 export const CUSTOM_CHECK_TYPES = ['require-text', 'forbid-text', 'require-meta', 'require-schema-type', 'min-words', 'max-words'];
-const TOP_KEYS = new Set(['$schema', 'ignore', 'suppress', 'weights', 'customChecks']);
+const TOP_KEYS = new Set(['$schema', 'ignore', 'suppress', 'weights', 'customChecks', 'plugins', 'report']);
 
 // ---- glob matching -------------------------------------------------------
 // Supported: ** (any depth), * (within one path segment), ? (one char).
@@ -81,7 +81,7 @@ export function validateConfig(raw, source = CONFIG_FILENAME) {
   }
   for (const k of Object.keys(raw))
     if (!TOP_KEYS.has(k)) fail(`unknown key "${k}" (allowed: ${[...TOP_KEYS].join(', ')})`);
-  const config = { ignore: [], suppress: [], weights: {}, customChecks: [] };
+  const config = { ignore: [], suppress: [], weights: {}, customChecks: [], plugins: [], report: {} };
 
   if (raw.ignore != null) {
     if (!Array.isArray(raw.ignore)) fail('"ignore" must be an array of glob strings');
@@ -153,6 +153,35 @@ export function validateConfig(raw, source = CONFIG_FILENAME) {
       }
     }
   }
+
+  // v1.3 (#29): community plugin checks — local .mjs/.js files only,
+  // resolved relative to the config file. Remote/package plugins are
+  // refused here and again in the loader (docs/PLUGINS.md).
+  if (raw.plugins != null) {
+    if (!Array.isArray(raw.plugins)) fail('"plugins" must be an array of local file paths');
+    else for (const pl of raw.plugins) {
+      if (typeof pl !== 'string' || !pl.trim()) { fail(`"plugins" entries must be non-empty strings, got ${JSON.stringify(pl)}`); continue; }
+      const path = pl.trim();
+      if (/^[a-z][a-z0-9+.-]*:/i.test(path) || (!path.startsWith('.') && !path.startsWith('/')))
+        { fail(`plugin "${path}": only local file paths are allowed (./my-checks.mjs)`); continue; }
+      if (!/\.(mjs|js)$/i.test(path)) { fail(`plugin "${path}": must be a .mjs or .js file`); continue; }
+      config.plugins.push(path);
+    }
+  }
+  // v1.3 (#30): client-report branding for --client-report.
+  if (raw.report != null) {
+    if (typeof raw.report !== 'object' || Array.isArray(raw.report)) fail('"report" must be an object');
+    else {
+      const REPORT_KEYS = new Set(['client', 'logo', 'preparedBy', 'footer']);
+      for (const [k, v] of Object.entries(raw.report)) {
+        if (!REPORT_KEYS.has(k)) { fail(`"report.${k}" is not a known key (allowed: ${[...REPORT_KEYS].join(', ')})`); continue; }
+        if (typeof v !== 'string' || !v.trim()) { fail(`"report.${k}" must be a non-empty string`); continue; }
+        if (k === 'logo' && !/^(https:\/\/|\/|\.\/|data:image\/)/.test(v.trim()))
+          { fail('"report.logo" must be an https URL, a local path, or a data:image URI'); continue; }
+        config.report[k] = v.trim();
+      }
+    }
+  }
   return { config: errors.length ? null : config, errors };
 }
 
@@ -181,6 +210,7 @@ export async function loadConfig({ explicit = null, targetDir = null, cwd = proc
     catch (e) { throw new Error(`${path}: invalid JSON (${e.message})`); }
     const { config, errors } = validateConfig(raw, path);
     if (errors.length) throw new Error(errors.join('\n'));
+    if (config) config.configDir = dirname(path);
     return { config, path };
   }
   return { config: null, path: null };

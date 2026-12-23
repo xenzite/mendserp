@@ -11,7 +11,7 @@
 // URL); SARIF requires a uri, so URLs are kept as-is and local paths are
 // made relative-looking (no leading slash, no drive/backslashes).
 
-export const MENDSERP_VERSION = '1.2.0';
+export const MENDSERP_VERSION = '1.3.0';
 
 const LEVEL = { critical: 'error', high: 'error', medium: 'warning', low: 'note' };
 

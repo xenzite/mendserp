@@ -10,11 +10,15 @@ import { loadConfig, configDirForTarget } from './lib/config.mjs';
 import { renderSarif, renderPrComment } from './lib/workflow.mjs';
 import { parseLogs, analyzeLogs, analyzeAiBots, knownUrlsFrom, analyzeCitability,
   measureCwvChrome, analyzeAssets, buildCwvResult, fetchPsi } from './lib/logs-ai.mjs';
+import { analyzeAccessibility, analyzeLocalEcommerce, validateLlmsTxt,
+  generateLlmsTxt, analyzeSecurityConfigFiles, fetchSecurityHeaders } from './lib/depth.mjs';
+import { loadPlugins, runPluginChecks, renderClientReport } from './lib/distribution.mjs';
+import { normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]] [--depth] [--client-report client.html [--client Name] [--logo url]] [--lang bn|es|hi|pt|fr|de]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
 // fallback that crawls more (or faster) than the user asked.
 const numFlag=(name,def,{min,max}={})=>{
@@ -28,6 +32,8 @@ const numFlag=(name,def,{min,max}={})=>{
 // and exits 1 when the gate fails — a regression vs --baseline, a score
 // below --fail-under, or (with neither given) any critical check failing.
 // --baseline/--fail-under also work without --ci (human report, same exit).
+const langFlag=flagVal('--lang');
+if(langFlag&&!normalizeLang(langFlag)){console.error(`--lang must be one of: ${SUPPORTED_LANGS.join(', ')}`);process.exit(2);}
 const ci=args.includes('--ci');
 const baselinePath=flagVal('--baseline');
 const failUnderRaw=flagVal('--fail-under');
@@ -137,13 +143,59 @@ if(args.includes('--render')){
     result.logsAi.kind='logs-ai';result.logsAi.title='Logs + AI (v1.2)';
   }
 }
+
+// v1.3 Depth: --depth appends accessibility + local/e-commerce +
+// llms.txt validation (local folder) or security headers (live URL).
+// Community plugins from mendserp.config.json run automatically for
+// local folders. Score unchanged — depth is evidence, not a new grade.
+{
+  const parts=[];
+  if(args.includes('--depth')){
+    if(isUrl&&!crawl){
+      try{parts.push(await fetchSecurityHeaders(target,{allowPrivate}));}
+      catch(e){console.error(`--depth security: ${e.message}`);}
+    }else if(!isUrl){
+      const {dir:siteDir,pages:dPages}=await loadPages(target,{base});
+      for(const pg of dPages)pg.html=await readFile(pg.file,'utf8');
+      parts.push(analyzeAccessibility(dPages));
+      parts.push(analyzeLocalEcommerce(dPages));
+      let llmsTxt=null;
+      try{llmsTxt=await readFile(join(siteDir,'llms.txt'),'utf8');}catch{}
+      parts.push(llmsTxt!=null
+        ? validateLlmsTxt(llmsTxt,{knownUrls:dPages.map(pg=>pg.url)})
+        : {...validateLlmsTxt(generateLlmsTxt(dPages,{base}),{knownUrls:dPages.map(pg=>pg.url)}),
+           title:'llms.txt generated preview + validated (#25) — create with: intel llms <dir> --write'});
+      const cfgFiles={};
+      for(const name of ['_headers','vercel.json','.htaccess','nginx.conf','netlify.toml']){
+        try{cfgFiles[name]=await readFile(join(siteDir,name),'utf8');}catch{}
+      }
+      if(Object.keys(cfgFiles).length)parts.push(analyzeSecurityConfigFiles(cfgFiles));
+      for(const pg of dPages)delete pg.html;
+    }else{
+      console.error('--depth with --crawl: run intel a11y/local/ecommerce on the build folder, and intel security on the live URL');
+    }
+  }
+  if(config?.plugins?.length&&!isUrl){
+    const {dir:siteDir,pages:pPages}=await loadPages(target,{base});
+    for(const pg of pPages)pg.html=await readFile(pg.file,'utf8');
+    const {plugins,errors}=await loadPlugins(config.plugins,{baseDir:config.configDir||siteDir});
+    if(errors.length){for(const e of errors)console.error(e);process.exit(2);}
+    parts.push(await runPluginChecks(plugins,pPages));
+    for(const pg of pPages)delete pg.html;
+  }
+  if(parts.length){
+    result.depth=combineIntel(parts);
+    result.depth.kind='depth';result.depth.title='Depth + Distribution (v1.3)';
+  }
+}
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):''));
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):'')+(result.depth?renderIntelCsv(result.depth).split('\n').slice(1).join('\n'):''));
 if(htmlOut){
   let html=renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
   if(result.logsAi)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.logsAi,target)}</div></main>`);
+  if(result.depth)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.depth,target)}</div></main>`);
   if(result.renderDiff)html=html.replace('</main>',`<div class="card">${renderDiffHtml(result.renderDiff,escapeHtml)}</div></main>`);
   await writeFile(htmlOut,html);
 }
@@ -167,12 +219,23 @@ if(prCommentOut){await writeFile(prCommentOut,renderPrComment(result,target,{gat
 // --out writes the Markdown report in every mode (the GitHub Action runs
 // --ci for clean JSON on stdout and still needs the .md artifact); in
 // --ci/--json modes the note goes to stderr so stdout stays parseable.
+const clientReportOut=flagVal('--client-report');
+if(clientReportOut){
+  const reportCfg=config?.report||{};
+  await writeFile(clientReportOut,renderClientReport(result,{target,
+    client:flagVal('--client')||reportCfg.client||null,
+    logo:flagVal('--logo')||reportCfg.logo||null,
+    preparedBy:flagVal('--prepared-by')||reportCfg.preparedBy||null,
+    footer:reportCfg.footer||null}));
+  console.error(`Client report (print/PDF-ready, job-numbered) written to ${clientReportOut}`);
+}
 const out=flagVal('--out');
 let report=null;
 if(out||(!ci&&!args.includes('--json'))){
   report=renderReport(result,target,flagVal('--lang')||'en');
   if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
   if(result.logsAi)report+=`\n${renderIntelMarkdown(result.logsAi,target)}`;
+  if(result.depth)report+=`\n${renderIntelMarkdown(result.depth,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
   if(out)await writeFile(out,report);
 }

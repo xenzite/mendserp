@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 — 2026-12-23
+
+Depth + Distribution release. Original implementation, zero dependencies stay zero.
+
+- **Site migration (#18):** `intel migration old.txt new.txt [--redirects map.csv] [--verify --base https://new] [--map-out redirects.csv]` — inputs from text/CSV/sitemap/crawl JSON; every old URL classified kept/moved/**lost**; duplicate rules, in-map chains/loops and redirects to missing pages flagged; lost URLs get the closest live page as a confidence-labelled suggestion (below the floor: MANUAL, never guessed); `--verify` fetches old URLs on the new host (SSRF-guarded) and reports live chains + temporary 302/307. Map export CSV/Netlify/Apache/Nginx/Next/WordPress.
+- **404 / redirect monitor (#21):** `intel not-found access.log|broken.csv|crawl.json --known-urls sitemap.xml` — broken URLs by hits (log 404/410 grouped with referrers), stale/already-redirected/suggested/MANUAL verdicts, redirect-map export.
+- **Accessibility + security headers (#19):** `intel a11y <dir>` static-HTML depth (lang, zoom, alt, labels, link/button names, heading skips, positive tabindex, duplicate ids, aria-hidden focusables, inline contrast, skip link — labelled not-a-WCAG-audit); `intel security <url|headers.txt|dir>` HSTS/CSP weakness/nosniff/clickjacking/referrer/permissions/COOP, disclosure banners, cookie flags, exact snippets; header-config inspection for local folders.
+- **Local / e-commerce depth (#20):** `intel local|ecommerce <dir>` — LocalBusiness completeness + NAP consistency (schema vs visible phone/name/address, Maps link); Product completeness, availability values, schema-vs-visible price/stock mismatch, ratings without counts, breadcrumbs, faceted-navigation patterns/strategy, self-canonical facets, pagination-canonical-to-page-1. MANUAL placeholders only, never invented facts.
+- **AI prompt spot-check (#24, BYOK):** `intel prompts --brand X --domain example.com [--provider openai|anthropic|perplexity|gemini] [--live]` — dry-run plan by default (secrets shown as env names only), live only with the user's env key, header auth (never URL), SAMPLE-labelled mention/citation rates. Tests mock providers; no real keys in tests.
+- **llms.txt (#25):** `intel llms <dir> [--write]` generates from real page titles/descriptions/URLs (never overwrites) and validates H1/summary/sections/absolute+duplicate+dead links/notes; honest limit in every report (discovery aid, not a ranking factor).
+- **Plugin API (#29):** community checks from local files in `mendserp.config.json` (`"plugins": ["./my-checks.mjs"]`), `intel plugins <dir>` + automatic in local-folder audits; strict validation, page context, pass/fail/skip/error handling, remote/package plugins refused. Docs: docs/PLUGINS.md, starter: examples/example-plugin.mjs.
+- **Team/client report (#30):** `audit --client-report client.html` / `intel client-report audit.json` — print/PDF-ready A4 HTML, logo slot (config `report` or flags, placeholder with setup hint), executive summary, readiness bars, JOB-001… fix list with owner/done fields.
+- **i18n (#31):** `--lang bn|es|hi|pt|fr|de` localized core summary (score/health + fix-first list, translated check names) on audit + intel reports; English full report unchanged; community locale guide in docs/DEPTH.md.
+- **Proof/demo/marketplace docs (#26-28):** docs/PROOF.md (ZoliCart 75→92 recorded case study + golden proof suite + benchmark), docs/DEMO.md (60-90s recording script, no binary), docs/MARKETPLACE.md (submission checklists/copy, owner actions only — nothing auto-posted).
+- **Tier-D BYOK interfaces (#32-35):** `intel byok commoncrawl|openpagerank|dataforseo|rank <domain> [--live]` — dry-run plans with cost/limits first, env-key only, source/time-labelled live results, missing fields stay null, no invented data. DataForSEO labelled paid-per-request; rank tracking is an interface (no shipped database).
+- `audit --depth` appends a11y + local/e-commerce + llms validation (+ header config) or live security headers; score unchanged. Guide: docs/DEPTH.md. Version 1.3.0 across package.json, plugin.json and the Python edition (Depth+Distribution is Node-edition). Tests: Node 82, Python 16.
+
 ## 1.2.0 — 2026-12-23
 
 Logs + AI release. Original implementation, zero dependencies stay zero.

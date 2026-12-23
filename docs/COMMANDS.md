@@ -45,7 +45,9 @@ Options:
 | `--out report.md` | Write the Markdown report to a file instead of printing it |
 | `--html report.html` | Also write a standalone HTML report (visual bars included) |
 | `--csv report.csv` | Also write a CSV of checks (spreadsheet/CI friendly) |
-| `--lang bn` | Add a Bangla summary section (check names translated; fix steps stay in the report) |
+| `--lang bn\|es\|hi\|pt\|fr\|de` | Add a localized core summary section (score + fix-first list, check names translated; full report stays English). See [DEPTH.md](DEPTH.md#31-i18n-report-summaries) |
+| `--depth` | v1.3: append accessibility + local/e-commerce + llms.txt validation (local folder) or live security headers (URL); score unchanged. See [DEPTH.md](DEPTH.md) |
+| `--client-report client.html` | v1.3: also write a print/PDF-ready client report with logo slot + job-numbered fix list (`--client Name`, `--logo url`, `--prepared-by Name`; or config `report`) |
 | `--render` | Optional: render the page in your system Chrome/Chromium (headless) and diff served HTML vs post-JavaScript DOM. Core audit stays raw HTML; nothing is downloaded |
 | `--chrome /path/to/chrome` | Browser to use for `--render` (or set `MENDSERP_CHROME`). Without it, Mendserp looks on PATH and in standard install locations |
 | `--render-timeout 30000` | Milliseconds to wait for rendering (default 30000) |
@@ -270,6 +272,34 @@ shell, ecommerce, local business) several times and proves score
 stability, exact failed-check sets vs `test/golden/expected.json`, zero
 false positives/negatives, and throughput. Exit `1` when the engine no
 longer matches the golden expectations.
+
+## Depth + Distribution (v1.3) — `scripts/intel.mjs`
+
+Full guide: [DEPTH.md](DEPTH.md). Plugins: [PLUGINS.md](PLUGINS.md).
+Proof/case study: [PROOF.md](PROOF.md). Demo recording: [DEMO.md](DEMO.md).
+Marketplace pack: [MARKETPLACE.md](MARKETPLACE.md).
+
+```bash
+node scripts/intel.mjs migration old.txt new.txt [--redirects map.csv] [--verify --base https://new] [--map-out redirects.csv] [--map-format netlify|apache|nginx|next|wordpress|csv]
+node scripts/intel.mjs not-found access.log|broken.csv|crawl.json --known-urls sitemap.xml [--redirects map.csv] [--map-out redirects.csv]
+node scripts/intel.mjs a11y ./dist
+node scripts/intel.mjs security https://example.com | headers.txt | ./dist
+node scripts/intel.mjs local ./dist
+node scripts/intel.mjs ecommerce ./dist
+node scripts/intel.mjs llms ./dist [--base https://example.com] [--write] [--generate]
+node scripts/intel.mjs llms-validate llms.txt [--known-urls sitemap.xml]
+node scripts/intel.mjs prompts --brand "Your Brand" --domain example.com [--provider openai|anthropic|perplexity|gemini] [--model M] [--prompt "…"] [--prompts file.txt] [--live]
+node scripts/intel.mjs plugins ./dist [--config mendserp.config.json]
+node scripts/intel.mjs client-report audit.json [--client Name] [--logo url] [--prepared-by Name] [--html client.html] [--out summary.md]
+node scripts/intel.mjs byok commoncrawl|openpagerank|dataforseo|rank example.com [--keyword "…"] [--live]
+```
+
+BYOK rules (`prompts`, `byok`, `--psi`): keys come from environment
+variables only, are sent in headers (never URLs), never stored or
+printed, and **dry-run is the default** — `--live` is explicit and
+labelled SAMPLE/LIVE with source and time. Common intel flags:
+`--json --out report.md --html report.html --csv report.csv
+--lang bn|es|hi|pt|fr|de`.
 
 ## Python edition — `python/mendserp.py`
 

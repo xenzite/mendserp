@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.2.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.2.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.3.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.3.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -135,6 +135,17 @@ node scripts/intel.mjs extract ./my-site --rule heading=css:h1 --csv out.csv    
 node scripts/intel.mjs monitor-plan https://example.com --write                   # local cron + CI alert plan
 node scripts/audit.mjs ./my-site --base https://example.com --logs access.log --citability --cwv
 
+# Depth + Distribution (v1.3): migration, 404 monitor, a11y/security/local/ecommerce,
+# llms.txt, prompt spot-check + BYOK (dry-run default), plugins, client reports, i18n
+node scripts/intel.mjs migration old-urls.txt new-urls.txt --redirects map.csv --map-out redirects.csv
+node scripts/intel.mjs not-found access.log --known-urls sitemap.xml --map-out redirects.csv
+node scripts/intel.mjs a11y ./my-site && node scripts/intel.mjs security https://example.com
+node scripts/intel.mjs local ./my-site && node scripts/intel.mjs ecommerce ./my-site
+node scripts/intel.mjs llms ./my-site --base https://example.com --write
+node scripts/intel.mjs prompts --brand "Your Brand" --domain example.com   # BYOK sample, dry-run plan
+node scripts/intel.mjs byok commoncrawl example.com                        # Tier-D BYOK, dry-run default
+node scripts/audit.mjs ./my-site --depth --client-report client.html --client "Acme Ltd" --lang es
+
 # Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
 python3 python/mendserp.py https://example.com
 python3 python/mendserp.py ./my-site --json
@@ -218,6 +229,12 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | CWV lab + field (v1.2) | `intel cwv <url>`: Mendserp's own headless-Chrome lab (CDP, zero deps, nothing downloaded) — LCP/CLS/TBT + cache/compression/image asset fixes, honestly labelled LAB. `--psi` adds PageSpeed Insights **FIELD** (CrUX) data with **your** key (`MENDSERP_PSI_KEY`, BYOK; never stored/printed) |
 | Custom extraction (v1.2) | `intel extract ./dist --rule heading=css:h1 --rule prices='regex:/\$(\d+)/' --csv out.csv`: CSS-selector subset + regex rules → CSV/JSON, empty matches flagged |
 | Monitoring/alerts (v1.2) | `intel monitor-plan <url>` generates local-cron + GitHub Actions drift monitoring; `intel monitor baseline.json current.json --send --ci` generates webhook/Telegram/email payloads (env placeholders, never secret values) and sends **only** when env is configured and drift alerts |
+| Migration + 404 monitor (v1.3) | `intel migration old.txt new.txt --redirects map.csv --verify --base https://new`: kept/moved/**lost** URLs, chain/loop/duplicate/missing-target detection, closest-live-page redirect suggestions with confidence (never guessed below the floor), map export (CSV/Netlify/Apache/Nginx/Next/WordPress). `intel not-found access.log --known-urls sitemap.xml`: 404s by hits with suggested redirects. See [docs/DEPTH.md](docs/DEPTH.md) |
+| Accessibility + security depth (v1.3) | `intel a11y ./dist`: static-HTML checks (lang, alt, labels, link/button names, heading order, tabindex, duplicate ids, aria-hidden focusables, inline contrast, skip link) — honestly not a WCAG certification. `intel security <url>`: HSTS/CSP/nosniff/clickjacking/referrer/permissions/COOP, disclosure banners, cookie flags, exact header snippets |
+| Local / e-commerce depth (v1.3) | `intel local`: LocalBusiness completeness + **NAP consistency** (schema vs visible phone/name/address). `intel ecommerce`: Product completeness, price/stock schema-vs-page mismatch, ratings without counts, faceted-navigation strategy, pagination canonical traps. MANUAL placeholders — never invented facts |
+| Prompt spot-check + llms.txt (v1.3) | `intel prompts --brand X --domain example.com`: ask OpenAI/Claude/Perplexity/Gemini with **your** key (env only, dry-run default, SAMPLE-labelled — not visibility tracking). `intel llms ./dist --write`: generate from your real pages + validate structure/dead links, with the honest limit stated (not a ranking factor) |
+| Plugins + client reports + i18n (v1.3) | Community checks from local files in config (`"plugins": ["./my-checks.mjs"]`, [docs/PLUGINS.md](docs/PLUGINS.md)); print/PDF-ready client report with logo slot + **job-numbered fix list** (`--client-report`); localized core summaries `--lang bn\|es\|hi\|pt\|fr\|de` |
+| Tier-D BYOK interfaces (v1.3) | `intel byok commoncrawl\|openpagerank\|dataforseo\|rank example.com`: dry-run plans with cost + limits first, live only with your env key + `--live`, source/time-labelled, missing fields stay null — no invented data |
 | Proof suite (v1.1) | `node scripts/benchmark.mjs --proof`: frozen golden fixtures (Next/Astro/WordPress/SPA/ecommerce/local) audited repeatedly — score stability, exact failed-check sets, false-positive/negative count, pages/sec |
 | Performance | Crawl fetches level-by-level with a concurrency limit (default 4, `--concurrency`) and a per-host rate limit (default 100 ms, `--crawl-delay`; robots `Crawl-delay` honoured), folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/mendserp.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
@@ -274,7 +291,16 @@ Yes. Save a baseline with `--json > baseline.json`, re-audit later, and `scripts
 `node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY` submits the URL via IndexNow (Bing/Yandex family). It is a dry-run unless you add `--write`, and it needs your own IndexNow key file hosted on your domain — see [docs/COMMANDS.md](docs/COMMANDS.md).
 
 **What language is the report in?**
-Plain English by default; add `--lang bn` for an optional Bangla summary section.
+Plain English by default; add `--lang bn|es|hi|pt|fr|de` for a localized core summary section (score + fix-first list). Community locales are welcome — see [docs/DEPTH.md](docs/DEPTH.md).
+
+**Can I hand results to a client or team?**
+Yes — `--client-report client.html` writes a print/PDF-ready report with your logo slot, executive summary and a job-numbered fix list (JOB-001…) with owner/done fields. See [docs/DEPTH.md](docs/DEPTH.md).
+
+**Does it check migrations, accessibility, security headers, local/e-commerce depth?**
+Yes (v1.3): `intel migration`, `intel not-found`, `intel a11y`, `intel security`, `intel local`, `intel ecommerce` — or `audit --depth` to append them. Limits are stated in every report (static HTML is not a WCAG audit; headers are not a penetration test).
+
+**Proof?**
+A recorded real-site case study (ZoliCart homepage 75 → 92 with per-check before/after), the deterministic golden-fixture proof suite, and benchmark notes live in [docs/PROOF.md](docs/PROOF.md). Demo recording script: [docs/DEMO.md](docs/DEMO.md).
 
 ---
 

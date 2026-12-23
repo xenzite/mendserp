@@ -38,12 +38,14 @@ Usage:
   mendserp <url|file|dir> [options]         Shorthand for audit
   mendserp fix <file|dir> [--base URL]      Safe fix plan (dry-run; --write applies)
   mendserp drift baseline.json current.json What got fixed / regressed, with proof
-  mendserp intel <command> <target>         Graph/content/images + logs/ai-bots/citability/cwv/extract/monitor
+  mendserp intel <command> <target>         Graph/content/images, logs/ai-bots/citability/cwv/extract/monitor,
+                                            migration/not-found/a11y/security/local/ecommerce/llms/prompts/plugins/client-report/byok
   mendserp mcp                              MCP server on stdio (tools: audit, fix-plan, drift, crawl, intel)
   mendserp benchmark [--proof] [--json]     Throughput + deterministic proof suite
   mendserp indexnow <url> --key YOUR_KEY    Notify Bing/Yandex-family engines (dry-run default)
 
 Audit options include: --crawl --ci --baseline f --fail-under N --json --logs access.log --citability --cwv
+  --depth --client-report client.html --lang bn|es|hi|pt|fr|de
   --out report.md --html report.html --csv report.csv --sarif report.sarif
   --pr-comment comment.md --config mendserp.config.json --intel --render
 Full reference: docs/COMMANDS.md · MCP: docs/MCP.md · Action: docs/GITHUB-ACTION.md

@@ -29,7 +29,10 @@ written `reason`: accepted findings stay visible in every report as
       "type": "require-schema-type", "pattern": "Product", "path": "products/**" },
     { "id": "min-words-150", "description": "At least 150 words of real content",
       "type": "min-words", "value": 150 }
-  ]
+  ],
+  "plugins": ["./mendserp-plugins/my-checks.mjs"],
+  "report": { "client": "Acme Ltd", "logo": "https://acme.example.com/logo.png",
+              "preparedBy": "Team SEO" }
 }
 ```
 
@@ -76,3 +79,20 @@ check), `description` (what it protects — shown as the fix guidance), and
 optionally `weight` (default 3), `severity`, `path`, and `fix` (exact
 remediation text). Custom checks appear everywhere built-ins do: reports,
 JSON, CSV, SARIF, PR comments, drift.
+
+### `plugins` — community checks (v1.3)
+
+Array of **local** `.mjs`/`.js` file paths (relative to the config
+file) exporting `{ name, checks: [{ id, description, run(page) }] }`.
+Remote URLs and package names are refused. Plugins run via
+`intel plugins <dir>` and automatically during `audit` of a local
+folder; they are local code running with your permissions — only load
+code you trust. Full API: [PLUGINS.md](PLUGINS.md); starter:
+`examples/example-plugin.mjs`.
+
+### `report` — client-report branding (v1.3)
+
+`client`, `logo` (https URL, local path, or `data:image/…` URI),
+`preparedBy`, `footer` — used by `audit --client-report client.html`
+and `intel client-report`. CLI flags override config. Without a logo
+the report shows a placeholder with setup instructions.
