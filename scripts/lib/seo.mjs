@@ -968,3 +968,49 @@ export function renderDrift(d){
   const fixed=d.fixedDetails||[],regressed=d.regressedDetails||[],still=d.stillFailingDetails||[];
   return `# Mendserp drift report — proof of what changed\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\nWhy the score moved: checks worth ${d.attribution?.fixedWeight??0} weight flipped fail → pass, checks worth ${d.attribution?.regressedWeight??0} flipped pass → fail. Each flip below names its page and before/after observed values, so you can trace the improvement to a specific change instead of trusting the number. This proves the checklist state changed — it does not prove ranking or traffic causation.\n\n${section('Fixed — fail → pass, with proof',fixed,'- none')}\n${section('New problems — pass → fail, with proof',regressed,'- none')}\n${section('Still failing',still,'- none')}`;
 }
+
+// CI gate (from Reddit feedback: "a clean JSON output + non-zero exit code
+// on regressions would be the biggest thing for me, so i can drop it
+// straight into CI on deploys"). cleanJsonReport is a small, stable,
+// versioned schema — no parsed-HTML blob, no duplicated topFixes — that
+// still carries score/pages/checks/siteChecks in the shape compareReports
+// reads, so a clean report can itself be saved as the next baseline.
+// evaluateGate decides pass/fail; the CLI maps a failed gate to exit 1.
+const cleanCheck=(c,page)=>({id:c.id,status:c.status,severity:c.severity||null,weight:c.weight,
+  page:c.proof?.page||page||null,detail:c.detail,evidence:c.evidence||null,
+  proof:c.proof?{page:c.proof.page,observed:c.proof.observed,recommendation:c.proof.recommendation,
+    exactChange:c.proof.exactChange,verify:c.proof.verify}:null});
+export function cleanJsonReport(result,target,gate=null){
+  const pages=result.site?(result.pages||[]).map(p=>({path:p.path,url:p.url||null,score:p.score,
+    checks:(p.checks||[]).map(c=>cleanCheck(c,p.path))})):[];
+  const siteChecks=result.site?(result.siteChecks||[]).map(c=>cleanCheck(c,'(site-wide)')):[];
+  const checks=result.site?siteChecks:(result.checks||[]).map(c=>cleanCheck(c,target));
+  const all=result.site?[...pages.flatMap(p=>p.checks),...siteChecks]:checks;
+  return {schemaVersion:1,tool:'mendserp',target,site:!!result.site,score:result.score,
+    summary:{checks:all.length,passed:all.filter(c=>c.status==='pass').length,
+      failed:all.filter(c=>c.status==='fail').length,
+      critical:(result.critical||[]).map(c=>c.id)},
+    readiness:result.readiness||null,engines:result.engines||null,
+    ...(result.site?{pageCount:result.pageCount,totalPages:result.totalPages,capped:!!result.capped,pages,siteChecks}:{}),
+    checks,
+    ...(gate?{gate}:{})};
+}
+export function evaluateGate(result,target,{failUnder=null,baseline=null,failOnCritical=false}={}){
+  const reasons=[];
+  let regressions=[];
+  if(failUnder!=null&&result.score<failUnder)
+    reasons.push(`score ${result.score} is below --fail-under ${failUnder}`);
+  if(failOnCritical&&(result.critical||[]).length)
+    reasons.push(`critical check(s) failing: ${[...new Set(result.critical.map(c=>c.id))].join(', ')}`);
+  let drift=null;
+  if(baseline){
+    drift=compareReports(baseline,{...result,target});
+    regressions=drift.regressedDetails.map(t=>({page:t.page,check:t.check,
+      before:t.before,after:t.after,exactChange:t.exactChange}));
+    if(regressions.length)
+      reasons.push(`${regressions.length} check(s) regressed vs baseline: ${[...new Set(regressions.map(r=>r.check))].join(', ')}`);
+  }
+  return {ok:reasons.length===0,reasons,failUnder,
+    baselineScore:baseline?baseline.score:null,score:result.score,
+    scoreDelta:drift?drift.delta:null,regressions};
+}

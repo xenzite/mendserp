@@ -460,3 +460,37 @@ test('v0.8.2 proof traceability: recommendation traces to page/observed/exact ch
   assert.match(drift,/Before: fail — observed: missing/);
   assert.match(drift,/does not prove ranking/);
 });
+
+test('CI gate: clean JSON, exit 1 on regression vs baseline, 0 when clean',async()=>{
+  const {writeFile}=await import('node:fs/promises');
+  const dir=await mkdtemp(join(tmpdir(),'mendserp-ci-'));
+  const basePath=join(dir,'baseline.json');
+  const good=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--ci']);
+  const clean=JSON.parse(good.stdout);
+  assert.equal(clean.schemaVersion,1); assert.equal(clean.score,100);
+  assert.equal(clean.gate.ok,true); assert.ok(!('parsed' in clean));
+  assert.ok(clean.summary.passed>0&&clean.pages[0].checks[0].proof);
+  await writeFile(basePath,good.stdout);
+  // Same site vs its own baseline: clean, exit 0.
+  const again=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--ci','--baseline',basePath]);
+  assert.equal(JSON.parse(again.stdout).gate.regressions.length,0);
+  // Regressed site: stdout is still parseable JSON, exit code is 1.
+  await assert.rejects(
+    run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/bad-site'),'--ci','--baseline',basePath]),
+    e=>{assert.equal(e.code,1);const j=JSON.parse(e.stdout);
+      assert.equal(j.gate.ok,false);assert.ok(j.gate.regressions.length>0);
+      assert.ok(j.gate.regressions[0].check&&j.gate.regressions[0].before&&j.gate.regressions[0].after);
+      assert.match(e.stderr,/CI gate failed/);return true;});
+  // --fail-under gate, and invalid value is a usage error (exit 2).
+  await assert.rejects(
+    run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/bad-site'),'--ci','--fail-under','80']),
+    e=>e.code===1&&/below --fail-under 80/.test(JSON.parse(e.stdout).gate.reasons.join(' ')));
+  await assert.rejects(
+    run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--fail-under','101']),
+    e=>e.code===2);
+  // Old full --json baselines still work as --baseline input.
+  const full=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--json']);
+  await writeFile(basePath,full.stdout);
+  const vsOld=await run('node',[join(root,'scripts/audit.mjs'),join(root,'test/fixtures/good-site'),'--ci','--baseline',basePath]);
+  assert.equal(JSON.parse(vsOld.stdout).gate.ok,true);
+});

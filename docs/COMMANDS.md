@@ -32,6 +32,9 @@ Options:
 | `--crawl` | Whole live site via its sitemap (URL targets only) |
 | `--concurrency 8` | Pages fetched at once while crawling (default 8; lower it for fragile hosting) |
 | `--json` | Machine-readable output for agents, scripts, and dated baselines |
+| `--ci` | CI mode: print only clean, stable JSON (`schemaVersion: 1`, no parsed-HTML blob) to stdout; exit `1` when the gate fails (see below) |
+| `--baseline baseline.json` | Compare against a saved baseline (from `--ci` or `--json`); any check that regressed pass → fail fails the gate |
+| `--fail-under 80` | Fail the gate when the score is below this number (0–100) |
 | `--out report.md` | Write the Markdown report to a file instead of printing it |
 | `--html report.html` | Also write a standalone HTML report (visual bars included) |
 | `--csv report.csv` | Also write a CSV of checks (spreadsheet/CI friendly) |
@@ -57,6 +60,12 @@ node scripts/audit.mjs https://example.com --render
 
 # Dated baseline for drift comparison (see the seo-drift skill)
 node scripts/audit.mjs https://example.com --crawl --json > baseline-2026-12-22.json
+
+# CI gate on deploys: clean JSON on stdout, non-zero exit on regressions
+node scripts/audit.mjs ./dist --base https://example.com --ci > baseline.json   # once, commit it
+node scripts/audit.mjs ./dist --base https://example.com --ci --baseline baseline.json --fail-under 80
+# exit 0 = clean, exit 1 = regressed / below threshold (reasons on stderr,
+# full regression list with before/after proof in the JSON `gate` field)
 ```
 
 Every report starts with a **visual percent summary** (overall score,
@@ -67,6 +76,10 @@ Steps → Verify**, then your next 3 steps.
 Exit codes: `0` when the audit ran (even if the score is low — a low score is
 a finding, not a crash), `2` when no target was given. A target that does not
 exist or a crawl that cannot fetch any page fails with an error message.
+With `--ci`, `--baseline`, or `--fail-under`, exit `1` means the CI gate
+failed: a check regressed vs the baseline, the score is below
+`--fail-under`, or — for plain `--ci` with neither — a critical check is
+failing. `--ci` stdout is always parseable JSON; gate reasons go to stderr.
 
 ## Safe fix — `scripts/fix.mjs`
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3 — 2026-12-23
+- **CI gate** (from Reddit feedback: "a clean JSON output + non-zero exit code on regressions would be the biggest thing for me, so i can drop it straight into CI on deploys"): `node scripts/audit.mjs <target> --ci` prints only clean, stable JSON (`schemaVersion: 1` — score, summary counts, readiness/engines, per-page checks with proof; no parsed-HTML blob, no duplicated top-fixes) and exits `1` when the gate fails. `--baseline baseline.json` fails on any check that regressed pass → fail vs the saved baseline (clean `--ci` output or old full `--json` both work as baselines, and the JSON `gate.regressions` list carries before/after proof per regression); `--fail-under 80` fails below a score threshold; plain `--ci` fails on any critical check. Gate reasons go to stderr so stdout stays parseable. `--baseline`/`--fail-under` also work without `--ci`. Node edition; the Python edition keeps `--json`.
+- Version 0.8.3 across package.json, plugin.json and the Python edition. Tests: Node 31, Python 12.
+
 ## 0.8.2 — 2026-12-22
 - **Proof traceability** (from Reddit feedback: "when it says a page improved, can it show me exactly what changed and why?"): every check now carries a `proof` trace in JSON — page, observed value, evidence, recommendation, exact change, why, verify. Markdown/HTML reports gain a **Proof trace** table (recommendation → page → observed → exact change) for every failed check instance; CSV gains `proof_page`/`proof_observed`/`proof_exact_change` columns.
 - **Drift with before/after proof:** `scripts/drift.mjs` now compares per page + per check, not just check ids. Fixed/regressed/still-failing entries name the page, before/after observed values, and the exact change that was recommended, plus weight attribution explaining why the score moved — with the honest limit stated: this proves the checklist state changed, not ranking/traffic causation. `--json` includes `transitions` and `attribution`.

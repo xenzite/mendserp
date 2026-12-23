@@ -1,13 +1,23 @@
 #!/usr/bin/env node
-import { writeFile, stat } from 'node:fs/promises';
+import { writeFile, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport, renderCsvReport, escapeHtml } from './lib/seo.mjs';
+import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport, renderCsvReport, escapeHtml, cleanJsonReport, evaluateGate } from './lib/seo.mjs';
 import { renderWithChrome, diffRendered, renderDiffMarkdown, renderDiffHtml } from './lib/render.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--render] [--chrome /path/to/chrome] [--concurrency 8] [--json] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--render] [--chrome /path/to/chrome] [--concurrency 8] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
+// CI gate: --ci prints only clean, stable JSON (schemaVersion 1) to stdout
+// and exits 1 when the gate fails — a regression vs --baseline, a score
+// below --fail-under, or (with neither given) any critical check failing.
+// --baseline/--fail-under also work without --ci (human report, same exit).
+const ci=args.includes('--ci');
+const baselinePath=flagVal('--baseline');
+const failUnderRaw=flagVal('--fail-under');
+const failUnder=failUnderRaw==null?null:Number(failUnderRaw);
+if(failUnderRaw!=null&&(!Number.isFinite(failUnder)||failUnder<0||failUnder>100)){
+  console.error(`--fail-under needs a number from 0 to 100, got: ${failUnderRaw}`);process.exit(2);}
 const base=flagVal('--base');
 let result, servedHtml=null, renderTarget=target;
 if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
@@ -38,7 +48,19 @@ if(htmlOut){
   if(result.renderDiff)html=html.replace('</main>',`<div class="card">${renderDiffHtml(result.renderDiff,escapeHtml)}</div></main>`);
   await writeFile(htmlOut,html);
 }
-if(args.includes('--json')){
+let gate=null;
+if(ci||baselinePath||failUnder!=null){
+  let baseline=null;
+  if(baselinePath){
+    try{baseline=JSON.parse(await readFile(baselinePath,'utf8'));}
+    catch(e){console.error(`--baseline: cannot read ${baselinePath} (${e.message}). Create one with: node scripts/audit.mjs <target> --ci > baseline.json`);process.exit(2);}
+  }
+  gate=evaluateGate(result,target,{failUnder,baseline,
+    failOnCritical:ci&&!baselinePath&&failUnder==null});
+}
+if(ci){
+  console.log(JSON.stringify(cleanJsonReport(result,target,gate),null,2));
+}else if(args.includes('--json')){
   console.log(JSON.stringify({target,...result},null,2));
 }else{
   let report=renderReport(result,target,flagVal('--lang')||'en');
@@ -46,4 +68,9 @@ if(args.includes('--json')){
   const out=flagVal('--out');
   if(out){await writeFile(out,report);console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);}
   else{console.log(report);if(htmlOut)console.log(`HTML report written to ${htmlOut}`);}
+}
+if(gate&&!gate.ok){
+  // Reasons go to stderr so --ci stdout stays parseable JSON.
+  for(const r of gate.reasons)console.error(`CI gate failed: ${r}`);
+  process.exitCode=1;
 }
