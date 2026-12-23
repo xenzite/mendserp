@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — 2026-12-23
+
+- **URL-only zero-input audit is now the default:** `mendserp https://example.com` (or `--lang bn --html report.html`, `--json`) runs the full pipeline with no files, logs or API keys — Phase 1 preflight (http/https + www variants, TLS expiry, headers), Phase 2 auto-discovery (robots.txt, sitemap, llms.txt, llms-full.txt, manifest, security.txt, favicon), Phase 3 smart crawl (default 50 pages / depth 3, framework fingerprint WordPress/Shopify/Next/Nuxt/Astro/Hugo/Static, rendered-vs-served diff when Chrome exists), Phase 4 deep analyzers (technical, content, graph, schema, AEO/GEO citability, assets, accessibility, security, local/e-commerce, keywords, suite), Phase 5 generated robots/sitemap/llms/llms-full + schema files (dry-run content), Phase 6 pillar + per-engine scores and roadmap. `--no-auto`/`--single` keeps the one-page audit; `--crawl`/`--ci` unchanged.
+- **Effective indexability matrix:** robots + meta robots + X-Robots-Tag + canonical + sitemap reconciled per URL with conflict flags. Intentional noindex on utility pages (cart/checkout/wishlist/account/login/search/thank-you) is correct and no longer caps the site score at 49 (still flagged if listed in the sitemap). Canonicalised query variants (`/shop?sort=…` → `/shop`) pass canonical-match and are excluded from duplicate title/description grouping.
+- **Soft-404 probe** (random missing URL must return 404/410), **broken external-link check** (capped, SSRF-guarded), **cross-page schema @id graph** (dangling/conflicting entity references).
+- **Excluded checks are explicit:** backlinks, keyword volume/rank, GA4, server logs, CrUX field data, AI share-of-voice and migration mapping cannot come from a URL alone — listed with the import/BYOK route, never invented.
+- **MCP `auto` tool** (`url` required; `maxPages` 50, `maxDepth` 3, `lang`, `render: auto|never`, `timeoutMs` 30000) returning meta/scores/siteFiles/pages/graph/schemaGraph/issues/roadmap/excludedChecks. `--user-agent` flag; default UA synced to the package version (`Mendserp/2.0.0`). Guide: docs/AUTO.md. Tests: Node 99, Python 16.
+
 ## 1.6.0 — 2026-12-23
 
 - **Complete fix guide on every issue, every format:** a score alone is never the output. Every failed/suppressed check and every crawl, intel, depth, logs/AI, keyword, suite, roadmap, client-report, render-diff, plugin and deep-validation issue now carries **Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify** in Markdown, HTML, full JSON, clean/CI JSON, CSV, SARIF (rule help + result message + properties), PR comments (every grouped issue in collapsible details, not top fixes only), client HTML/Markdown job details, roadmap task CSV, drift reports and the Python edition.

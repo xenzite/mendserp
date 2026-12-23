@@ -7,6 +7,8 @@ import { applyConfigToChecks, isIgnored, scoreOf, scoredChecks } from './config.
 import { localizedSummary } from './i18n.mjs';
 import { enrichIssueGuide } from './guide.mjs';
 
+export const MENDSERP_VERSION='2.0.0';
+export const DEFAULT_USER_AGENT=`Mendserp/${MENDSERP_VERSION} (+https://github.com/xenzite/mendserp)`;
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const attrRe=new Map();
@@ -109,7 +111,7 @@ const headerOf=(res,name)=>{
 // problems — returns {ok:false,error|blocked,...} with the redirect chain
 // as evidence. Body is capped at maxBytes (truncated:true when cut).
 export async function safeFetch(rawUrl,{fetchImpl=globalThis.fetch,lookupImpl=null,allowPrivate=false,
-  timeoutMs=10000,maxBytes=2*1024*1024,maxRedirects=10,rateLimit=null,userAgent='Mendserp/0.9.0 (+https://github.com/xenzite/mendserp)'}={}){
+  timeoutMs=10000,maxBytes=2*1024*1024,maxRedirects=10,rateLimit=null,userAgent=DEFAULT_USER_AGENT}={}){
   const started=Date.now();const chain=[];const seen=new Set();
   let current=String(rawUrl);
   for(let hop=0;hop<=maxRedirects;hop++){
@@ -703,6 +705,8 @@ export function hreflangReciprocal(pages){
   return {hasHreflang,hasXDefault,issues,unverified};
 }
 
+export const UTILITY_PATH_RE=/\/(cart|checkout|wishlist|account|login|register|signup|sign-in|search|thank-you|order-confirmation|admin)(\/|$)/i;
+export function isUtilityPath(u){try{return UTILITY_PATH_RE.test(new URL(u,'https://x.local').pathname);}catch{return UTILITY_PATH_RE.test(String(u||''));}}
 export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null,xRobotsTag=null,config=null}={}){
   const p=parseHtml(html); let checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
@@ -712,7 +716,8 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   checks.push(C('canonical',7,!!p.canonical,p.canonical||'missing','Add a canonical link to the preferred URL.'));
   if(p.canonical&&url){
     const match=normUrl(p.canonical)===normUrl(url);
-    checks.push(C('canonical-match',6,match,match?'canonical matches this page URL':`canonical ${p.canonical} does not match page URL ${url}`,'Make the canonical point to this page itself, unless this page is a deliberate duplicate of another.'));
+    let queryVariant=false;try{const cu=new URL(p.canonical,url),uu=new URL(url);queryVariant=!!uu.search&&!cu.search&&cu.origin===uu.origin&&cu.pathname===uu.pathname;}catch{}
+    checks.push(C('canonical-match',6,match||queryVariant,match?'canonical matches this page URL':queryVariant?`canonicalised query variant: ${url} canonicalises to clean ${p.canonical} (correct; no separate title needed)`:`canonical ${p.canonical} does not match page URL ${url}`,'Make the canonical point to this page itself, unless this page is a deliberate duplicate of another.'));
   }
   checks.push(C('viewport',5,!!p.viewport,p.viewport||'missing','Add a responsive viewport meta tag.'));
   checks.push(C('lang',2,!!p.lang,p.lang||'missing','Set <html lang="...">.'));
@@ -729,9 +734,12 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   checks.push(C('llms-txt',1,llmsTxt!=null,llmsTxt!=null?'present':'missing','Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add).'));
   checks.push(C('favicon',1,p.favicon,p.favicon?'present':'missing','Add a favicon.'));
   const xNoindex=/noindex/i.test(xRobotsTag||'');
-  checks.push(C('indexable',10,!/noindex/i.test(p.robotsMeta||'')&&!xNoindex,
+  const noindex=/noindex/i.test(p.robotsMeta||'')||xNoindex;
+  const utility=isUtilityPath(url||pagePath||'');
+  checks.push(C('indexable',10,!noindex||utility,
+    noindex&&utility?`intentional noindex on utility page (${xNoindex?'X-Robots-Tag: '+xRobotsTag:p.robotsMeta}) — correct, keep it out of the sitemap`:
     xNoindex?`X-Robots-Tag: ${xRobotsTag}`:(p.robotsMeta||'indexable'),
-    'Remove noindex (meta tag or X-Robots-Tag header) if this page should rank.'));
+    utility?'Keep noindex on cart/checkout/wishlist/account/search utility pages and keep them out of the sitemap.':'Remove noindex (meta tag or X-Robots-Tag header) if this page should rank.'));
   if(url)checks.push(C('https',6,url.startsWith('https://'),url,'Serve the site over HTTPS.'));
   const kb=p.htmlBytes/1024;
   checks.push(C('page-weight',3,kb<=100,`${kb.toFixed(1)} KB HTML (aim <= 100 KB; images/scripts not counted)`,'Trim inline HTML/CSS/JS, lazy-load below-the-fold content, and compress responses (gzip/brotli).'));

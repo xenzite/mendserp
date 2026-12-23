@@ -35,7 +35,8 @@ const HELP = `Mendserp ${version()} — SEO audit that fixes itself. Zero depend
 
 Usage:
   mendserp audit <url|file|dir> [options]   Audit a page, site folder, or live site (--crawl)
-  mendserp <url|file|dir> [options]         Shorthand for audit
+  mendserp https://example.com             URL-only zero-input auto audit (default, v2)
+  mendserp <file|dir> [options]            Shorthand for audit (--no-auto = single page)
   mendserp fix <file|dir> [--base URL]      Safe fix plan (dry-run; --write applies)
   mendserp drift baseline.json current.json What got fixed / regressed, with proof
   mendserp intel <command> <target>         Graph/content/images, logs/ai-bots/citability/cwv/extract/monitor,

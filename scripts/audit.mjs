@@ -16,7 +16,7 @@ import { loadPlugins, runPluginChecks, renderClientReport } from './lib/distribu
 import { normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by','--search'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by','--search','--user-agent','--render-mode'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
 if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]] [--depth] [--keywords [--search gsc.csv]] [--client-report client.html [--client Name] [--logo url]] [--lang bn|es|hi|pt|fr|de]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
@@ -54,9 +54,18 @@ if(!args.includes('--no-config')){
   catch(e){console.error(e.message);process.exit(2);}
   if(configPath)console.error(`Using config: ${configPath}`);
 }
-const crawl=isUrl&&(args.includes('--crawl')||flagVal('--max-pages')!=null);
+const userAgent=flagVal('--user-agent')||undefined;
+const autoMode=isUrl&&!args.includes('--no-auto')&&!args.includes('--single')&&!args.includes('--crawl')&&flagVal('--max-pages')==null&&!args.includes('--ci')&&!flagVal('--baseline');
+const crawl=isUrl&&!autoMode&&(args.includes('--crawl')||flagVal('--max-pages')!=null);
 let result, servedHtml=null, renderTarget=target;
-if(crawl){
+if(autoMode||args.includes('--auto')){
+  const {autoAudit,renderAutoMarkdown,renderAutoHtml}=await import('./lib/auto.mjs');
+  result=await autoAudit(target,{maxPages:Math.floor(numFlag('--max-pages',50,{min:1,max:100000})),
+    maxDepth:Math.floor(numFlag('--max-depth',3,{min:0,max:50})),
+    lang:flagVal('--lang')||'en',render:args.includes('--no-render')?'never':'auto',
+    timeoutMs:numFlag('--timeout',30000,{min:100,max:120000}),allowPrivate,config,userAgent});
+  result._autoRender={md:renderAutoMarkdown(result,target),html:renderAutoHtml(result,target)};
+}else if(crawl){
   // Link-following BFS crawl: sitemap seed + internal links, robots
   // respected, SSRF-guarded, rate-limited. See scripts/lib/crawl.mjs.
   result=await crawlSite(target,{
@@ -67,7 +76,7 @@ if(crawl){
     timeoutMs:numFlag('--timeout',10000,{min:100,max:120000}),
     maxBytes:Math.floor(numFlag('--max-bytes',2*1024*1024,{min:1024,max:64*1024*1024})),
     respectRobots:!args.includes('--ignore-robots'),
-    allowPrivate,config});
+    allowPrivate,config,userAgent});
 }else if(!isUrl&&(await stat(target)).isDirectory()){
   result=await auditSite(target,{base,config});
   renderTarget=join(target,'index.html');
@@ -211,7 +220,7 @@ const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
 if(csvOut)await writeFile(csvOut,renderCsvReport(result,target));
 if(htmlOut){
-  let html=renderHtmlReport(result,target);
+  let html=result._autoRender?result._autoRender.html:renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
   if(result.logsAi)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.logsAi,target)}</div></main>`);
   if(result.depth)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.depth,target)}</div></main>`);
@@ -252,7 +261,7 @@ if(clientReportOut){
 const out=flagVal('--out');
 let report=null;
 if(out||(!ci&&!args.includes('--json'))){
-  report=renderReport(result,target,flagVal('--lang')||'en');
+  report=result._autoRender?result._autoRender.md:renderReport(result,target,flagVal('--lang')||'en');
   if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
   if(result.logsAi)report+=`\n${renderIntelMarkdown(result.logsAi,target)}`;
   if(result.depth)report+=`\n${renderIntelMarkdown(result.depth,target)}`;
@@ -264,7 +273,7 @@ if(ci){
   console.log(JSON.stringify(cleanJsonReport(result,target,gate),null,2));
   if(out)console.error(`Score ${result.score}/100 — report written to ${out}`);
 }else if(args.includes('--json')){
-  console.log(JSON.stringify({target,...result},null,2));
+  const {_autoRender,...cleanResult}=result;console.log(JSON.stringify({target,...cleanResult},null,2));
   if(out)console.error(`Score ${result.score}/100 — report written to ${out}`);
 }else if(out){
   console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);

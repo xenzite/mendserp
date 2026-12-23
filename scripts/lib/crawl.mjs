@@ -26,7 +26,7 @@
 import { auditHtml, parseHtml, safeFetch, makeRateLimiter, blockedCrawlers,
   SEARCH_CRAWLERS, AI_CRAWLERS, attachSolutions, attachProof, enrichFix,
   rankingReadiness, engineReadiness, criticalSummary, CRITICAL_SCORE_CAP,
-  decode } from './seo.mjs';
+  decode, isUtilityPath } from './seo.mjs';
 import { applyConfigToChecks, isIgnored, scoreOf } from './config.mjs';
 import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
 
@@ -313,13 +313,13 @@ function makeIssue(id, severity, url, problem, evidence, origin) {
 export async function crawlSite(startUrl, {
   maxPages = 100, maxDepth = 5, concurrency = 4, delayMs = 100,
   timeoutMs = 10000, maxBytes = 2 * 1024 * 1024, respectRobots = true,
-  allowPrivate = false, fetchImpl = globalThis.fetch, lookupImpl = null, config = null,
+  allowPrivate = false, fetchImpl = globalThis.fetch, lookupImpl = null, config = null, includeHtml = false, userAgent = undefined,
 } = {}) {
   const start = normalizeUrl(startUrl);
   if (!start) throw new Error(`Not a valid http(s) URL: ${startUrl}`);
   const origin = new URL(start).origin;
   const rateLimit = makeRateLimiter(delayMs);
-  const fetchOpts = { fetchImpl, lookupImpl, allowPrivate, timeoutMs, maxBytes, rateLimit };
+  const fetchOpts = { fetchImpl, lookupImpl, allowPrivate, timeoutMs, maxBytes, rateLimit, ...(userAgent?{userAgent}:{}) };
 
   // 1. robots.txt first — it decides what we may fetch and where sitemaps are.
   const robotsRes = await safeFetch(origin + '/robots.txt', fetchOpts);
@@ -428,6 +428,7 @@ export async function crawlSite(startUrl, {
       rec.title = parsed.title; rec.metaRobots = parsed.robotsMeta;
       rec.canonical = parsed.canonical ? normalizeUrl(parsed.canonical, res.finalUrl) : null;
       rec.schema = validateSchema(res.body, url);
+      if (includeHtml) { rec.html = res.body; rec.headers = res.headers; }
       const audit = auditHtml(res.body, { robotsTxt, sitemap: sitemapText, llmsTxt,
         url: res.finalUrl, target: start, base: origin, xRobotsTag: res.xRobotsTag, config });
       rec.audit = { score: audit.score, checks: audit.checks, topFixes: audit.topFixes,
@@ -525,7 +526,7 @@ export async function crawlSite(startUrl, {
       issues.push(makeIssue('redirect-chain', 'medium', rec.url,
         `Redirect chain (${rec.redirectChain.length} hops): ${rec.redirectChain.map(h => `${h.url} (${h.status})`).join(' -> ')} -> ${rec.finalUrl}`,
         rec.evidence, origin));
-    if (/noindex/i.test(rec.xRobotsTag || ''))
+    if (/noindex/i.test(rec.xRobotsTag || '') && (!isUtilityPath(rec.url) || rec.inSitemap))
       issues.push(makeIssue('x-robots-noindex', rec.inSitemap ? 'high' : 'medium', rec.url,
         `${rec.url} sends X-Robots-Tag: ${rec.xRobotsTag}${rec.inSitemap ? ' but is listed in the sitemap' : ''}`,
         rec.evidence, origin));
@@ -563,13 +564,14 @@ export async function crawlSite(startUrl, {
   // 6. Assemble the site result in the same shape as auditSite/auditRemoteSite
   //    so every report format (MD/HTML/JSON/CSV/CI/drift) works unchanged.
   const urls = [...records.values()].sort((a, b) => a.depth - b.depth || a.url.localeCompare(b.url))
-    .map(({ audit, ...rest }) => rest);
+    .map(({ audit, html, headers, ...rest }) => rest);
   const pages = [...records.values()].filter(r => r.audit && normalizeUrl(r.finalUrl) === r.url).map(r => {
     let path; try { path = new URL(r.finalUrl).pathname; } catch { path = r.url; }
     return { path, url: r.url, score: r.audit.score, checks: r.audit.checks,
       topFixes: r.audit.topFixes, brokenLinks: [], hreflangs: r.audit.hreflangs,
       title: r.audit.title, description: r.audit.description,
-      status: r.status, depth: r.depth, inlinks: r.inlinks, indexable: r.indexable };
+      status: r.status, depth: r.depth, inlinks: r.inlinks, indexable: r.indexable, canonical: r.canonical,
+      ...(includeHtml?{html:r.html||'',headers:r.headers||{}}:{}) };
   });
   if (!pages.length && ![...records.values()].some(r => r.status != null))
     throw new Error(`Could not crawl any page from ${startUrl}${[...records.values()][0]?.error ? `: ${[...records.values()][0].error}` : ''}`);
@@ -580,9 +582,10 @@ export async function crawlSite(startUrl, {
     status: list.length ? 'fail' : 'pass',
     detail: list.length ? `${list.length} issue(s): ${list.slice(0, 3).map(i => i.problem).join('; ')}${list.length > 3 ? ` (+${list.length - 3} more in the crawl section)` : ''}` : passDetail,
     fix });
+  const isCanonicalisedVariant = pg => { try { const u=new URL(pg.url), c=new URL(pg.canonical||pg.url); return (u.search&&!c.search&&u.origin===c.origin&&u.pathname===c.pathname)||(c.href.replace(/\/$/,'')!==u.href.replace(/\/$/,'')&&pages.some(q=>q.url.replace(/\/$/,'')===c.href.replace(/\/$/,''))); } catch { return false; } };
   const dupes = key => {
     const map = new Map();
-    for (const pg of pages) { const v = (pg[key] || '').trim().toLowerCase(); if (!v) continue;
+    for (const pg of pages) { if (isCanonicalisedVariant(pg)) continue; const v = (pg[key] || '').trim().toLowerCase(); if (!v) continue;
       if (!map.has(v)) map.set(v, []); map.get(v).push(pg.path); }
     return [...map.entries()].filter(([, ps]) => ps.length > 1).map(([value, ps]) => ({ value, pages: ps }));
   };

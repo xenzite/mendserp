@@ -26,6 +26,7 @@ import { analyzeKeywordSuggestions } from './keywords.mjs';
 import { analyzeAllSuite, analyzeFunctionRegistry } from './suite.mjs';
 import { loadPages, detectForDir, FRAMEWORKS } from './load-pages.mjs';
 import { MENDSERP_VERSION } from './workflow.mjs';
+import { autoAudit } from './auto.mjs';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -35,6 +36,19 @@ const bool = (description) => ({ type: 'boolean', description });
 const int = (description, min, max) => ({ type: 'integer', description, minimum: min, maximum: max });
 
 export const MCP_TOOLS = [
+  {
+    name: 'auto',
+    description: 'URL-only zero-input audit (v2): give only a URL; Mendserp auto-discovers robots/sitemap/llms/manifest/security.txt, crawls, runs technical/content/GEO/performance/a11y/security analyzers, generates fix files, and lists excluded import/BYOK checks. No files or API keys needed.',
+    inputSchema: { type:'object', additionalProperties:false, required:['url'],
+      properties:{ url:str('Site URL, e.g. https://example.com'),
+        maxPages:int('Crawl page cap (default 50)',1,100000),
+        maxDepth:int('Link depth cap (default 3)',0,50),
+        lang:{type:'string',enum:['en','bn','es','hi','pt','fr','de'],description:'Report language (default en)'},
+        render:{type:'string',enum:['auto','never'],description:'Rendered-vs-served diff when Chrome exists (default auto)'},
+        timeoutMs:int('Per-request timeout ms (default 30000)',100,120000),
+        configPath:str('Explicit mendserp.config.json path'),
+        allowPrivate:bool('Allow localhost/private URLs — ONLY for your own local dev server') } },
+  },
   {
     name: 'audit',
     description: 'Audit a URL, HTML file or site folder for SEO issues. Returns the clean Mendserp JSON (score, per-page checks with proof, top fixes). Honours mendserp.config.json (ignore/suppress/weights/custom checks) next to the target or at configPath.',
@@ -232,7 +246,19 @@ async function runIntel(args) {
   return combineIntel([graph, analyzeContent(pages), analyzeImages(pages, { fileInfo }), analyzeKeywordSuggestions(pages), suite, plan]);
 }
 
-const RUNNERS = { audit: runAudit, 'fix-plan': runFixPlan, drift: runDrift, crawl: runCrawl, intel: runIntel };
+async function runAuto(args){
+  const url=needString(args,'url');
+  if(!/^https?:\/\//.test(url))throw new ToolError('"url" must start with http:// or https://');
+  const render=args.render==null?'auto':args.render;
+  if(!['auto','never'].includes(render)&&render!==true&&render!==false)throw new ToolError('render must be "auto" or "never"');
+  const {config,configPath}=await configFor(null,args);
+  const result=await autoAudit(url,{maxPages:optInt(args,'maxPages',50,1,100000),
+    maxDepth:optInt(args,'maxDepth',3,0,50),lang:args.lang||'en',
+    render:render===false?'never':render,timeoutMs:optInt(args,'timeoutMs',30000,100,120000),
+    allowPrivate:!!args.allowPrivate,config});
+  return {...result,...(configPath?{configPath}:{})};
+}
+const RUNNERS = { auto: runAuto, audit: runAudit, 'fix-plan': runFixPlan, drift: runDrift, crawl: runCrawl, intel: runIntel };
 
 export async function callTool(name, args = {}) {
   const run = RUNNERS[name];
