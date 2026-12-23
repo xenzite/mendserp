@@ -14,7 +14,8 @@ scripts/
   drift.mjs        CLI: compare baseline vs current audit JSON (exit 1 on regression)
   indexnow.mjs     CLI: ping changed URLs to IndexNow (dry-run by default)
   benchmark.mjs    CLI: timing harness for the audit engine
-  lib/seo.mjs      the engine: parsing, checks, solutions, reports, crawling
+  lib/seo.mjs      the engine: parsing, checks, solutions, reports, SSRF guard + safeFetch
+  lib/crawl.mjs    BFS crawler: robots/sitemap/schema deep validation, crawl issues
 python/
   mendserp.py      Python edition (stdlib only): core audit checks
 skills/
@@ -62,9 +63,17 @@ Three target modes share the same per-page engine:
   and `node_modules`), audit up to 100 pages, then add site-wide checks:
   duplicate titles, duplicate descriptions, broken internal links resolved
   against the real file set.
-- **Live crawl** (`auditRemoteSite`): read the site's `sitemap.xml`, fetch
-  up to 100 listed URLs with a concurrency limit (default 8), caching
-  robots/sitemap/llms so they are fetched once.
+- **Live crawl** (`crawlSite`, `scripts/lib/crawl.mjs`): parse robots.txt,
+  seed from sitemaps (index recursion) + the start URL, then BFS-follow
+  internal links level by level (concurrency + per-host rate limit).
+  Every request goes through `safeFetch` in `seo.mjs`: SSRF guard on the
+  first URL and every redirect hop, timeout/size caps, manual redirects
+  with chain/loop evidence. Per-URL records (status, X-Robots-Tag,
+  canonical chain, compression, depth, inlinks, orphan) plus deep
+  sitemap/robots/schema validation become crawl issues and site checks in
+  the same result shape as folder audits, so all report formats work.
+  (`auditRemoteSite`, the pre-0.9 sitemap-only fetch, remains exported for
+  compatibility and also routes through the SSRF guard.)
 
 ## The check model
 
@@ -82,7 +91,9 @@ three site files, without a browser or an account:
 - Structure/content: single H1, heading order, word count, internal/external
   link counts, broken internal links (folder mode).
 - Media: image alt text, image dimensions.
-- Structured data: JSON-LD presence, parse validity, declared `@type`s.
+- Structured data: JSON-LD presence, parse validity, declared `@type`s;
+  in crawl mode also required fields per type, deprecated types and
+  rich-result eligibility.
 - Site files and crawlers: robots.txt presence, search/AI crawler blocking,
   sitemap presence, llms.txt presence, hreflang code validity.
 - Performance proxies: HTML page weight, render-blocking head scripts.

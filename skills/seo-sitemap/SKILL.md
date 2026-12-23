@@ -16,7 +16,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 1. Run the audit before changing anything:
    ```bash
    node scripts/audit.mjs <url|file|dir> --base <site-url>
-   node scripts/audit.mjs <site-url> --crawl   # proves the sitemap lists fetchable pages
+   node scripts/audit.mjs <site-url> --crawl --max-pages 500   # BFS crawl proves sitemap URLs are fetchable + indexable
    ```
 2. **Show the visual percent summary first**, before any detail — copy the
    report's bars (overall, Technical / Content / Authority / AI-search,
@@ -32,8 +32,9 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Checks in scope
 - **Mendserp audit checks:** `sitemap`, `robots-txt`, `canonical-match`, `indexable`, `broken-internal-links`.
+- **Crawl checks (`--crawl`):** `sitemap-deep` (index recursion, duplicates, cross-host/http entries, lastmod validity, priority/changefreq) plus per-URL proof that listed pages return 200, are not redirected/noindex/robots-blocked, and are not orphans.
 - **Manual / external (the audit cannot see these — check or ask, and label
-  them as manual in your report):** Whether listed URLs return 200 without redirect chains, sitemap index structure, lastmod accuracy, console submission status, coverage of new pages (is generation automatic?).
+  them as manual in your report):** lastmod honesty (does the date match a real change?), console submission status, coverage of new pages (is generation automatic?).
 
 ## Report every finding like this
 **Problem → Why it matters → Solution (exact code/text) → Steps 1-2-3 →

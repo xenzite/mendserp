@@ -1,6 +1,8 @@
 // Mendserp core — original, zero-dependency SEO checks.
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, dirname, basename, relative, resolve, sep } from 'node:path';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -16,18 +18,178 @@ export async function mapLimit(items,limit,fn){
   await Promise.all(workers);return out;
 }
 
+// ---- SSRF guard + safe fetch (v0.9) -------------------------------------
+// Auditing a URL must never become a way to probe the machine Mendserp runs
+// on. Every request — the first URL and every redirect hop — is checked:
+// http/https only, no embedded credentials, no localhost / private /
+// loopback / link-local / multicast / reserved / cloud-metadata addresses,
+// including hostnames that resolve to them. Responses are time- and
+// size-capped, redirects are followed manually so each hop is re-checked,
+// and redirect loops are detected instead of chased forever.
+// Honest limit: DNS is validated immediately before each request, but the
+// platform fetch resolves again when connecting, so a hostile DNS server
+// flipping answers between the two lookups (rebinding/TOCTOU) cannot be
+// fully pinned with zero dependencies without breaking TLS. The guard stops
+// direct, redirect-based and normally-resolving private targets.
+// `--allow-private` (allowPrivate) exists only for auditing your OWN local
+// dev server; never enable it for a URL someone else gave you.
+const METADATA_HOSTS=new Set(['metadata.google.internal','metadata','instance-data','instance-data-compute']);
+export function isPrivateIp(ip){
+  if(!ip)return true;
+  let s=String(ip).trim().toLowerCase().replace(/^\[|\]$/g,'').split('%')[0];
+  if(s.startsWith('::ffff:'))s=s.slice(7); // IPv4-mapped IPv6
+  if(isIP(s)===4){
+    const [a,b]=s.split('.').map(Number);
+    return a===0||a===10||a===127||(a===169&&b===254)||(a===172&&b>=16&&b<=31)
+      ||(a===192&&b===168)||(a===192&&b===0)||(a===198&&(b===18||b===19))
+      ||(a===198&&b===51)||(a===203&&b===0)||a>=224;
+  }
+  if(isIP(s)===6){
+    if(s==='::1'||s==='::')return true;
+    const head=s.split(':')[0];
+    const first=head?parseInt(head,16):0;
+    return (first&0xffc0)===0xfe80        // fe80::/10 link-local
+      ||(first&0xfe00)===0xfc00           // fc00::/7 unique-local
+      ||(first&0xff00)===0xff00           // ff00::/8 multicast
+      ||s.startsWith('2001:db8:')||s==='2001:db8::'; // documentation
+  }
+  return true; // unparseable = not provably public
+}
+export class SsrfBlockedError extends Error{
+  constructor(url,reason){super(`Blocked by SSRF guard: ${url} — ${reason}`);this.name='SsrfBlockedError';this.url=url;this.reason=reason;this.blocked=true;}
+}
+export async function assertPublicUrl(rawUrl,{allowPrivate=false,lookupImpl=null,fetchImpl=null}={}){
+  let u;try{u=new URL(rawUrl);}catch{throw new SsrfBlockedError(String(rawUrl),'not a valid URL');}
+  if(!/^https?:$/.test(u.protocol))throw new SsrfBlockedError(u.href,`scheme ${u.protocol} is not http/https`);
+  if(u.username||u.password)throw new SsrfBlockedError(u.href,'URLs with embedded credentials are refused');
+  if(allowPrivate)return u;
+  const host=u.hostname.toLowerCase().replace(/\.$/,'');
+  if(host==='localhost'||host.endsWith('.localhost')||METADATA_HOSTS.has(host))
+    throw new SsrfBlockedError(u.href,`host ${host} is local/metadata`);
+  if(isIP(host)){
+    if(isPrivateIp(host))throw new SsrfBlockedError(u.href,`${host} is a private/reserved address`);
+    return u;
+  }
+  // Hostname: every resolved address must be public. When a caller injects
+  // its own fetchImpl (tests, trusted embedding code) without a lookupImpl,
+  // DNS is skipped — that caller owns the transport. The CLI always uses
+  // the platform fetch, so real audits always resolve and check.
+  const lookup=lookupImpl||((!fetchImpl||fetchImpl===globalThis.fetch)
+    ?(h=>dnsLookup(h,{all:true,verbatim:true})):null);
+  if(lookup){
+    let addrs;
+    try{addrs=await lookup(host);}catch(e){throw new SsrfBlockedError(u.href,`DNS lookup failed for ${host} (${e.code||e.message})`);}
+    const list=(Array.isArray(addrs)?addrs:[addrs]).map(a=>typeof a==='string'?a:a.address).filter(Boolean);
+    if(!list.length)throw new SsrfBlockedError(u.href,`DNS returned no addresses for ${host}`);
+    const bad=list.find(ip=>isPrivateIp(ip));
+    if(bad)throw new SsrfBlockedError(u.href,`${host} resolves to private/reserved address ${bad}`);
+  }
+  return u;
+}
+// Per-host rate limiter: request *starts* to one host are spaced by delayMs.
+export function makeRateLimiter(delayMs=0){
+  let chain=Promise.resolve(),last=0;
+  return ()=>{
+    if(!delayMs)return Promise.resolve();
+    const run=chain.then(async()=>{
+      const wait=last+delayMs-Date.now();
+      if(wait>0)await new Promise(r=>setTimeout(r,wait));
+      last=Date.now();
+    });
+    chain=run.catch(()=>{});return run;
+  };
+}
+const headerOf=(res,name)=>{
+  try{return res.headers?.get?.(name)??null;}catch{return null;}
+};
+// Fetch with the SSRF guard on every hop. Never throws for HTTP/network
+// problems — returns {ok:false,error|blocked,...} with the redirect chain
+// as evidence. Body is capped at maxBytes (truncated:true when cut).
+export async function safeFetch(rawUrl,{fetchImpl=globalThis.fetch,lookupImpl=null,allowPrivate=false,
+  timeoutMs=10000,maxBytes=2*1024*1024,maxRedirects=10,rateLimit=null,userAgent='Mendserp/0.9.0 (+https://github.com/xenzite/mendserp)'}={}){
+  const started=Date.now();const chain=[];const seen=new Set();
+  let current=String(rawUrl);
+  for(let hop=0;hop<=maxRedirects;hop++){
+    let u;
+    try{u=await assertPublicUrl(current,{allowPrivate,lookupImpl,fetchImpl});}
+    catch(e){return {ok:false,blocked:true,url:String(rawUrl),finalUrl:current,status:null,error:e.message,
+      reason:e.reason||e.message,redirectChain:chain,loop:false,headers:{},body:'',bytes:0,truncated:false,
+      durationMs:Date.now()-started};}
+    const key=u.href;
+    if(seen.has(key))return {ok:false,url:String(rawUrl),finalUrl:current,status:null,error:`Redirect loop at ${current}`,
+      redirectChain:chain,loop:true,headers:{},body:'',bytes:0,truncated:false,durationMs:Date.now()-started};
+    seen.add(key);
+    if(rateLimit)await rateLimit();
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+    let res;
+    try{
+      res=await fetchImpl(u.href,{redirect:'manual',signal:ctrl.signal,
+        headers:{'user-agent':userAgent,'accept':'text/html,application/xhtml+xml,application/xml,text/plain,*/*;q=0.5',
+          'accept-encoding':'gzip, deflate, br'}});
+    }catch(e){
+      clearTimeout(timer);
+      const timedOut=e.name==='AbortError';
+      return {ok:false,url:String(rawUrl),finalUrl:u.href,status:null,
+        error:timedOut?`Timed out after ${timeoutMs} ms`:`Fetch failed: ${e.message}`,
+        timedOut,redirectChain:chain,loop:false,headers:{},body:'',bytes:0,truncated:false,
+        durationMs:Date.now()-started};
+    }
+    clearTimeout(timer);
+    const status=res.status??(res.ok?200:0);
+    const location=headerOf(res,'location');
+    if(status>=300&&status<400&&location){
+      let next;try{next=new URL(location,u.href).href;}catch{next=location;}
+      chain.push({url:u.href,status,location:next});
+      try{await res.body?.cancel?.();}catch{}
+      if(hop===maxRedirects)return {ok:false,url:String(rawUrl),finalUrl:next,status,
+        error:`Too many redirects (>${maxRedirects})`,redirectChain:chain,loop:false,headers:{},
+        body:'',bytes:0,truncated:false,durationMs:Date.now()-started};
+      current=next;continue;
+    }
+    // Read the body with a hard size cap.
+    let body='',bytes=0,truncated=false;
+    try{
+      if(res.body&&typeof res.body.getReader==='function'){
+        const reader=res.body.getReader();const chunks=[];let total=0;
+        for(;;){
+          const {done,value}=await reader.read();if(done)break;
+          total+=value.byteLength;
+          if(total>maxBytes){truncated=true;const keep=value.slice(0,value.byteLength-(total-maxBytes));
+            if(keep.byteLength)chunks.push(keep);try{await reader.cancel();}catch{}break;}
+          chunks.push(value);
+        }
+        const buf=Buffer.concat(chunks.map(c=>Buffer.from(c)));
+        bytes=buf.byteLength;body=buf.toString('utf8');
+      }else{
+        body=await res.text();bytes=Buffer.byteLength(body);
+        if(bytes>maxBytes){body=Buffer.from(body).slice(0,maxBytes).toString('utf8');bytes=maxBytes;truncated=true;}
+      }
+    }catch(e){body='';}
+    const headers={};
+    for(const name of ['content-type','content-encoding','content-length','x-robots-tag','cache-control','last-modified','etag','server'])
+      {const v=headerOf(res,name);if(v!=null)headers[name]=v;}
+    return {ok:status>=200&&status<300,url:String(rawUrl),finalUrl:u.href,status,headers,body,bytes,
+      truncated,redirectChain:chain,loop:false,durationMs:Date.now()-started,
+      contentType:headers['content-type']||null,contentEncoding:headers['content-encoding']||null,
+      xRobotsTag:headers['x-robots-tag']||null};
+  }
+}
+
 // In-memory cache for text fetches (robots.txt / sitemap.xml / llms.txt / pages),
-// so repeat audits in one process never re-download the same URL.
+// so repeat audits in one process never re-download the same URL. All fetches
+// go through safeFetch, so cached aux files get the SSRF guard too.
 const fetchCache=new Map();
 export function clearFetchCache(){fetchCache.clear();}
-export function fetchTextCached(url,{fetchImpl=globalThis.fetch}={}){
-  if(!fetchCache.has(url)){
-    fetchCache.set(url,(async()=>{
-      try{const r=await fetchImpl(url,{redirect:'follow'});return r.ok?await r.text():null;}
-      catch{return null;}
+export function fetchTextCached(url,{fetchImpl=globalThis.fetch,lookupImpl=null,allowPrivate=false}={}){
+  const key=`${allowPrivate?'priv:':''}${url}`;
+  if(!fetchCache.has(key)){
+    fetchCache.set(key,(async()=>{
+      const r=await safeFetch(url,{fetchImpl,lookupImpl,allowPrivate});
+      return r.ok?r.body:null;
     })());
   }
-  return fetchCache.get(url);
+  return fetchCache.get(key);
 }
 export const parseSitemapUrls=xml=>xml?[...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map(m=>decode(m[1])):[];
 
@@ -138,6 +300,15 @@ export const FIX_HELP={
   'js-rendering':{why:'Mendserp reads the served HTML, and so do many crawlers and AI assistants. If your content only appears after JavaScript runs, they may see an empty page even though visitors see a full one.',impact:'high',effort:'manual'},
   'hreflang-reciprocal':{why:'Google only honours hreflang sets that link back to each other (reciprocal) and include an x-default fallback; one-way annotations are ignored.',impact:'medium',effort:'manual'},
   'robots-crawlers':{why:'If robots.txt blocks Googlebot, Bingbot, YandexBot or Baiduspider, that engine cannot index you at all — no ranking is possible there.',impact:'high',effort:'manual'},
+  'crawl-status':{why:'Pages that return 4xx/5xx (or time out) cannot be indexed, and internal links to them waste crawl budget and frustrate visitors.',impact:'high',effort:'manual'},
+  'crawl-redirects':{why:'Redirect chains and loops slow crawlers and visitors, can drop ranking signals, and loops make a page unreachable.',impact:'high',effort:'manual'},
+  'crawl-indexability':{why:'A page listed in your sitemap or linked internally but blocked by robots.txt, meta noindex or X-Robots-Tag sends contradictory signals — engines may drop it entirely.',impact:'high',effort:'manual'},
+  'crawl-canonical-chain':{why:'Canonicals pointing at other canonicals, redirects, errors or noindex pages are often ignored, so duplicate versions compete instead of consolidating.',impact:'high',effort:'manual'},
+  'crawl-orphans':{why:'Orphan pages (in the sitemap but linked from nowhere) get little authority and are crawled rarely; deep pages (4+ clicks) are found late.',impact:'medium',effort:'manual'},
+  'crawl-compression':{why:'Uncompressed HTML wastes bandwidth and slows first paint, especially on mobile networks; gzip/brotli usually cuts HTML by 70-85%.',impact:'medium',effort:'manual'},
+  'sitemap-deep':{why:'A sitemap listing redirects, errors, noindex, blocked, duplicate or cross-host URLs teaches crawlers to distrust it and wastes crawl budget.',impact:'high',effort:'manual'},
+  'robots-deep':{why:'Malformed robots.txt rules, relative Sitemap lines or accidental blocks silently stop crawlers reaching pages you want indexed.',impact:'high',effort:'manual'},
+  'schema-deep':{why:'Structured data missing the fields a rich result requires (or using deprecated types) is ignored — the page loses its chance at enhanced search and AI-answer presentation.',impact:'medium',effort:'manual'},
 };
 export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps search engines and AI assistants understand your page.',impact:'medium',effort:'manual'})});
 export const nextSteps=result=>result.topFixes.slice(0,3).map((c,i)=>
@@ -341,6 +512,59 @@ export function solutionFor(check,ctx={}){
        'Paste the identical full hreflang set into the <head> of each version, with absolute URLs.',
        'Make sure one entry is hreflang="x-default" pointing at your fallback version.',
        'Save and deploy all versions together.']);
+    case 'crawl-status': return S(`# Evidence: ${check.detail}\n# For each failing URL: restore the page (200), or 301-redirect it to the\n# closest live equivalent, and update every internal link to the final URL.\n# Example (Apache):  Redirect 301 /old-page /new-page\n# Example (Nginx):   location = /old-page { return 301 /new-page; }`,'bash',
+      ['Open each failing URL from the crawl table and confirm the status in your browser (DevTools > Network).',
+       'If the page should exist, fix the server/template error so it returns 200.',
+       'If it moved or is gone, add a single 301 redirect to the closest live page and update internal links to point straight there.',
+       'Remove dead URLs from sitemap.xml. Deploy.'],
+      `Re-run the crawl and confirm every listed URL returns 200:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'crawl-redirects': return S(`# Evidence: ${check.detail}\n# Collapse every chain to ONE hop: point the first URL (and every internal\n# link) straight at the final destination. Loops must be broken at the\n# server rule that sends the URL back to itself.`,'bash',
+      ['Follow each chain in the crawl table hop by hop (curl -I <url> shows each Location).',
+       'Change the first redirect rule to target the final URL directly; delete intermediate hops.',
+       'For a loop, find the two rules pointing at each other and keep only the one that lands on a live 200 page.',
+       'Update internal links and sitemap.xml to the final URLs. Deploy.'],
+      `Re-run the crawl — redirect chains should be 0-1 hops, loops gone:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'crawl-indexability': return S(`# Evidence: ${check.detail}\n# Decide per URL: index it (remove the block) or hide it (remove it from\n# sitemap.xml and internal links). Never send both signals.\n# Remove as needed:  <meta name="robots" content="noindex">\n#                    X-Robots-Tag: noindex   (server header)\n#                    Disallow: /path         (robots.txt)`,'bash',
+      ['For each URL in the evidence, decide: should this page be in search results?',
+       'If yes: remove the noindex meta/header or the robots.txt Disallow that blocks it.',
+       'If no: keep the block, but remove the URL from sitemap.xml and from internal links.',
+       'Deploy all changes together so signals stop contradicting each other.'],
+      `Re-run the crawl and confirm no sitemap/linked URL is blocked or noindex:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'crawl-canonical-chain': return S(`<!-- Evidence: ${check.detail}\n     Point every canonical DIRECTLY at the final indexable 200 URL: -->\n<link rel="canonical" href="${base}/[final-page]">`,'html',
+      ['Open each page named in the evidence and read its canonical tag.',
+       'Replace the canonical href with the final destination URL itself — never a redirect, error, noindex page or another canonical.',
+       'Make sure the target page canonicals to itself and returns 200.',
+       'Save and deploy every page in the chain together.'],
+      `Re-run the crawl — canonical chains should be length 1 (self) with no loops:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'crawl-orphans': return S(`<!-- Evidence: ${check.detail}\n     Link each orphan from a related, already-indexed page: -->\n<p>See also <a href="/[orphan-page]">[descriptive link text]</a>.</p>`,'html',
+      ['Pick a related hub/category page that already gets traffic and internal links.',
+       'Add a descriptive internal link to each orphan page from that hub (and from related articles).',
+       'For deep pages (4+ clicks from home), add a shortcut link from a shallower page.',
+       'If a page is deliberately unlinked, remove it from sitemap.xml instead. Deploy.'],
+      `Re-run the crawl — orphans should show inlinks > 0 and depth <= 3:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'crawl-compression': return S(`# Evidence: ${check.detail}\n# Turn on gzip/brotli for HTML at your host/CDN. Examples:\n# Nginx:   gzip on; gzip_types text/html text/css application/javascript;\n# Apache:  AddOutputFilterByType DEFLATE text/html text/css application/javascript\n# Vercel/Netlify/Cloudflare: compression is on by default — check you did\n# not disable it, and that no proxy strips Content-Encoding.`,'bash',
+      ['Open your host/CDN settings and enable gzip or brotli compression for text/html.',
+       'If you manage the server, add the config above and reload it.',
+       'Deploy / purge the CDN cache.'],
+      `curl -sI -H "Accept-Encoding: gzip, br" ${base}/ | grep -i content-encoding — it should show gzip or br. Then re-run the crawl.`);
+    case 'sitemap-deep': return S(`<!-- Evidence: ${check.detail}\n     Keep only canonical, indexable, 200 URLs on this host, e.g.: -->\n<url><loc>${base}/</loc><lastmod>[YYYY-MM-DD of last real change]</lastmod></url>`,'xml',
+      ['Regenerate sitemap.xml from your CMS/build so it lists only live canonical pages.',
+       'Remove redirects, 4xx/5xx, noindex, robots-blocked, duplicate and other-host URLs.',
+       'Fix lastmod to the date content really changed (or drop it); priority must be 0.0-1.0, changefreq a valid value.',
+       'Reference the sitemap in robots.txt with its full https URL, deploy, and resubmit in Search Console / Bing Webmaster.'],
+      `Re-run the crawl — sitemap-deep should pass with every listed URL indexable:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'robots-deep': return S(`# Evidence: ${check.detail}\n# A clean robots.txt looks like:\nUser-agent: *\nAllow: /\n\nSitemap: ${base}/sitemap.xml`,'text',
+      ['Open robots.txt at your site root and fix each line named in the evidence.',
+       'Sitemap: lines must be full absolute URLs; Disallow/Allow paths must start with / (or be empty).',
+       'Remove blocks on search crawlers for content you want indexed; keep deliberate admin/checkout blocks.',
+       'Save and deploy.'],
+      `Open ${base}/robots.txt to confirm, then re-run the crawl:\nnode scripts/audit.mjs ${base} --crawl`);
+    case 'schema-deep': return S(`<!-- Evidence: ${check.detail}\n     Add the missing required fields with TRUE facts only. Example skeleton\n     (adapt @type and fields to the evidence): -->\n<script type="application/ld+json">\n{"@context":"https://schema.org","@type":"[Type]","name":"[real name]","url":"${pageUrl}"}\n</script>`,'html',
+      ['Open the page named in the evidence and find its JSON-LD block.',
+       'Add each missing required field with real facts (never invented ratings, prices or reviews); remove deprecated types.',
+       'Keep @context as https://schema.org and one clear @type per entity.',
+       'Save and deploy.'],
+      `Paste the page URL into Google's Rich Results Test — the type should be detected with no missing-field errors. Then re-run the crawl.`);
     default: return S(check.fix,'text',['Open the page file.','Apply the fix above.','Save and deploy.']);
   }
 }
@@ -475,7 +699,7 @@ export function hreflangReciprocal(pages){
   return {hasHreflang,hasXDefault,issues,unverified};
 }
 
-export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null}={}){
+export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null,xRobotsTag=null}={}){
   const p=parseHtml(html); const checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
   checks.push(C('title-length',3,!!p.title&&p.title.length>=10&&p.title.length<=60,p.title?`${p.title.length} chars (aim 10-60)`:'missing','Keep the title between 10 and 60 characters so it is not cut off in search results.'));
@@ -500,7 +724,10 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   checks.push(C('sitemap',6,sitemap!=null,sitemap!=null?'present':'missing','Add sitemap.xml and reference it in robots.txt.'));
   checks.push(C('llms-txt',1,llmsTxt!=null,llmsTxt!=null?'present':'missing','Add llms.txt (a proposed convention some AI tools read; Google does not use it — low weight, cheap to add).'));
   checks.push(C('favicon',1,p.favicon,p.favicon?'present':'missing','Add a favicon.'));
-  checks.push(C('indexable',10,!/noindex/i.test(p.robotsMeta||''),p.robotsMeta||'indexable','Remove noindex if this page should rank.'));
+  const xNoindex=/noindex/i.test(xRobotsTag||'');
+  checks.push(C('indexable',10,!/noindex/i.test(p.robotsMeta||'')&&!xNoindex,
+    xNoindex?`X-Robots-Tag: ${xRobotsTag}`:(p.robotsMeta||'indexable'),
+    'Remove noindex (meta tag or X-Robots-Tag header) if this page should rank.'));
   if(url)checks.push(C('https',6,url.startsWith('https://'),url,'Serve the site over HTTPS.'));
   const kb=p.htmlBytes/1024;
   checks.push(C('page-weight',3,kb<=100,`${kb.toFixed(1)} KB HTML (aim <= 100 KB; images/scripts not counted)`,'Trim inline HTML/CSS/JS, lazy-load below-the-fold content, and compress responses (gzip/brotli).'));
@@ -566,13 +793,13 @@ const listAllFiles=dir=>walk(dir,e=>e.isFile());
 const posixRel=(dir,f)=>relative(dir,f).split(sep).join('/');
 
 export const READINESS_GROUPS={
-  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','hreflang-reciprocal','js-rendering','favicon','favicon-sizes'],
+  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','hreflang-reciprocal','js-rendering','favicon','favicon-sizes','crawl-status','crawl-redirects','crawl-indexability','crawl-canonical-chain','crawl-orphans','crawl-compression','sitemap-deep','robots-deep'],
   Content:['title','title-length','meta-description','meta-description-length','h1','heading-order','image-alt','image-dimensions','word-count','internal-links','duplicate-titles','duplicate-descriptions'],
   Authority:['external-links','open-graph','twitter-card'],
-  'AI-search':['llms-txt','schema','schema-types'],
+  'AI-search':['llms-txt','schema','schema-types','schema-deep'],
 };
 export const ENGINE_GROUPS={
-  Google:['indexable','robots-txt','robots-crawlers','sitemap','canonical','viewport','https','schema','page-weight','render-blocking','js-rendering'],
+  Google:['indexable','robots-txt','robots-crawlers','sitemap','canonical','viewport','https','schema','page-weight','render-blocking','js-rendering','crawl-status','crawl-redirects','crawl-indexability','crawl-canonical-chain','sitemap-deep','robots-deep','schema-deep'],
   'Bing family (Bing, Yahoo, DuckDuckGo, Ecosia)':['indexable','robots-txt','robots-crawlers','sitemap','canonical','title','meta-description'],
   Yandex:['indexable','robots-txt','robots-crawlers','sitemap','canonical','lang','hreflang'],
   Baidu:['indexable','robots-txt','robots-crawlers','sitemap','title','meta-description','lang','hreflang'],
@@ -675,6 +902,7 @@ export const progressBar=(pct,width=20)=>{
 };
 function renderVisualSummary(result){
   const lines=[`## Visual summary\n`,`\`\`\`text`,`Overall score  ${progressBar(result.score)}`];
+  if(result.crawl)lines.push(`${'Crawl health'.padEnd(14)} ${progressBar(result.crawl.health)}`);
   if(result.readiness)for(const [k,v] of Object.entries(result.readiness))
     lines.push(`${k.padEnd(14)} ${progressBar(v)}`);
   if(result.engines){lines.push('');
@@ -749,13 +977,38 @@ function renderNextSteps(result){
   return `## Your next 3 steps\n${nextSteps(result).join('\n')}\n`;
 }
 
+// Crawl section (v0.9): BFS link-following crawl evidence — every URL with
+// status/depth/inlinks/indexability, plus issues as Problem -> Why ->
+// Solution -> Steps -> Verify with proof. Present only for --crawl results.
+const mdCell=s=>String(s??'').replace(/\|/g,'\\|');
+export function renderCrawlMarkdown(result){
+  const c=result.crawl;if(!c)return '';
+  const s=c.summary;
+  const rows=c.urls.slice(0,100).map(u=>`| ${u.status??'—'} | ${u.depth} | ${u.inlinks} | ${u.indexable?'yes':'no'} | \`${mdCell(u.url)}\`${u.redirectChain?.length?` → ${u.redirectChain.length} redirect(s) → \`${mdCell(u.finalUrl)}\``:''}${u.xRobotsTag?` | X-Robots-Tag: ${mdCell(u.xRobotsTag)}`:''}`).join('\n');
+  const issues=c.issues.length?c.issues.map(i=>`### ${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${i.id} — \`${mdCell(i.url)}\`\n\n- **Problem:** ${i.problem}\n- **Evidence:** ${i.evidence}\n- **Why:** ${i.why}\n- **Solution** — copy-paste / do this:\n\n\`\`\`${i.solutionLang||'text'}\n${i.solution}\n\`\`\`\n- **Steps:**\n${(i.steps||[]).map((st,n)=>`  ${n+1}. ${st}`).join('\n')}\n- **Verify:** ${i.verify}`).join('\n\n')
+    :'No crawl issues found. 🎉';
+  return `## Crawl — link-following BFS (sitemap seed + internal links)\n\n\`\`\`text\nCrawl health   ${progressBar(c.health)}\nIndexable      ${progressBar(s.crawled?Math.round(s.indexable/s.crawled*100):null)}\n\`\`\`\n\nCrawled **${s.crawled}** URL(s) (max ${c.options.maxPages}, depth <= ${c.options.maxDepth}, concurrency ${c.options.concurrency}, ${c.options.delayMs} ms/host rate limit, robots ${c.options.respectRobots?'respected':'IGNORED by --ignore-robots'}): ${s.ok} returned 200, ${s.errors} error(s), ${s.redirects} redirecting, ${s.indexable} indexable, ${s.orphans} orphan(s), ${s.deep} deep (4+ clicks), ${s.blocked} blocked by SSRF guard/robots. Sitemap seeds: ${s.sitemapUrls} URL(s) from ${s.sitemaps} sitemap file(s). External links seen (not fetched): ${s.externalLinks}. ${s.truncated?'Crawl hit --max-pages; raise it to see the rest.':''}\n\n| Status | Depth | Inlinks | Indexable | URL |\n|---|---|---|---|---|\n${rows}\n${c.urls.length>100?`\n_Showing 100 of ${c.urls.length} crawled URLs; JSON/CSV contain every one._\n`:''}\n### Crawl issues — Problem → Why → Solution → Steps → Verify\n\n${issues}\n\n`;
+}
+export function renderCrawlHtml(result){
+  const c=result.crawl;if(!c)return '';
+  const s=c.summary;
+  const rows=c.urls.slice(0,100).map(u=>`<tr><td>${u.status??'—'}</td><td>${u.depth}</td><td>${u.inlinks}</td><td>${u.indexable?'yes':'no'}</td><td><code>${escapeHtml(u.url)}</code>${u.redirectChain?.length?`<br><span class="muted">${u.redirectChain.length} redirect(s) → <code>${escapeHtml(u.finalUrl)}</code></span>`:''}${u.xRobotsTag?`<br><span class="muted">X-Robots-Tag: ${escapeHtml(u.xRobotsTag)}</span>`:''}</td></tr>`).join('');
+  const issues=c.issues.length?c.issues.map(i=>`<h3>${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${escapeHtml(i.id)} — <code>${escapeHtml(i.url)}</code></h3><p><strong>Problem:</strong> ${escapeHtml(i.problem)}<br><span class="muted">Evidence: ${escapeHtml(i.evidence)}</span><br><span class="muted">Why: ${escapeHtml(i.why)}</span></p><strong>Solution</strong> — copy-paste / do this:<pre><code>${escapeHtml(i.solution)}</code></pre><strong>Steps:</strong><ol>${(i.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol><p><strong>Verify:</strong> ${escapeHtml(i.verify)}</p>`).join('')
+    :'<p>No crawl issues found. 🎉</p>';
+  return `<h2>Crawl — link-following BFS (sitemap seed + internal links)</h2>
+<p>Crawl health: <strong>${c.health}%</strong> · Crawled <strong>${s.crawled}</strong> URL(s): ${s.ok} returned 200, ${s.errors} error(s), ${s.redirects} redirecting, ${s.indexable} indexable, ${s.orphans} orphan(s), ${s.deep} deep (4+ clicks), ${s.blocked} blocked. Sitemap seeds: ${s.sitemapUrls} URL(s) from ${s.sitemaps} sitemap file(s). External links seen (not fetched): ${s.externalLinks}.${s.truncated?' Crawl hit --max-pages; raise it to see the rest.':''}</p>
+<table><thead><tr><th>Status</th><th>Depth</th><th>Inlinks</th><th>Indexable</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table>
+${c.urls.length>100?`<p class="muted">Showing 100 of ${c.urls.length} crawled URLs; JSON/CSV contain every one.</p>`:''}
+<h3>Crawl issues — Problem → Why → Solution → Steps → Verify</h3>${issues}`;
+}
+
 export function renderReport(result,target,lang='en'){
   if(result.site){
     const pageRows=result.pages.map(p=>`| ${p.score} | \`${p.path}\` | ${p.topFixes.slice(0,3).map(f=>f.id).join(', ')||'—'} |`).join('\n');
     const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n${renderCrawlMarkdown(result)}## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
   }
   const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
@@ -811,7 +1064,7 @@ footer{color:#6b7280;font-size:14px}.bar{background:#e5e7eb;border-radius:999px;
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
 <div style="flex:1;min-width:240px"><h1>Mendserp SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
 ${(result.critical&&result.critical.length)?`<div class="card" style="border-color:#dc2626"><h2 style="color:#dc2626;margin-top:0">🔴 Critical warnings — fix these first</h2><ul>${result.critical.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages>1?` (${c.pages} pages)`:''}: ${escapeHtml(c.detail)}<br><span class="muted">Evidence: ${escapeHtml(c.evidence||c.detail)}</span></li>`).join('')}</ul><p class="muted">These can hide your pages from search entirely, whatever the score says.</p></div>`:''}
-<div class="card">${body}
+<div class="card">${body}${renderCrawlHtml(result)}
 <h2>Ranking readiness</h2>
 <table><thead><tr><th>Area</th><th>Score</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
 <h2>Per-engine readiness</h2>
@@ -886,13 +1139,18 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
     pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks:[],topFixes,checks:siteChecks};
 }
 
-export async function loadTarget(target){
+export async function loadTarget(target,{allowPrivate=false,fetchImpl=globalThis.fetch,lookupImpl=null}={}){
   if(/^https?:\/\//.test(target)){
-    const res=await fetch(target,{redirect:'follow'}); if(!res.ok)throw new Error(`HTTP ${res.status} for ${target}`);
-    const html=await res.text(); const origin=new URL(target).origin;
+    const res=await safeFetch(target,{allowPrivate,fetchImpl,lookupImpl});
+    if(res.blocked)throw new Error(res.error+' (use --allow-private only for your own local dev server)');
+    if(!res.ok)throw new Error(res.error||`HTTP ${res.status} for ${target}`);
+    const origin=new URL(res.finalUrl).origin;
     const [robotsTxt,sitemap,llmsTxt]=await Promise.all([
-      fetchTextCached(origin+'/robots.txt'),fetchTextCached(origin+'/sitemap.xml'),fetchTextCached(origin+'/llms.txt')]);
-    return {html,url:target,isDir:false,robotsTxt,sitemap,llmsTxt};
+      fetchTextCached(origin+'/robots.txt',{allowPrivate,fetchImpl,lookupImpl}),
+      fetchTextCached(origin+'/sitemap.xml',{allowPrivate,fetchImpl,lookupImpl}),
+      fetchTextCached(origin+'/llms.txt',{allowPrivate,fetchImpl,lookupImpl})]);
+    return {html:res.body,url:res.finalUrl,isDir:false,robotsTxt,sitemap,llmsTxt,
+      xRobotsTag:res.xRobotsTag,redirectChain:res.redirectChain,status:res.status};
   }
   const st=await stat(target); const dir=st.isDirectory()?target:dirname(target);
   const file=st.isDirectory()?join(target,'index.html'):target;
@@ -910,6 +1168,13 @@ export function renderCsvReport(result,target){
   const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.severity||'',c.detail,c.evidence||'',c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'',c.proof?.page||page,c.proof?.observed||c.detail,c.proof?.exactChange||c.solution||c.fix]);};
   if(result.site){for(const p of result.pages)push(p.path,p.score,p.checks);push('(site-wide)',result.score,result.siteChecks);}
   else push('',result.score,result.checks);
+  if(result.crawl){
+    for(const u of result.crawl.urls)rows.push([target,u.url,'','crawl-url',u.indexable?'pass':'fail','',
+      `status ${u.status??'blocked/error'} depth ${u.depth} inlinks ${u.inlinks} indexable ${u.indexable?'yes':'no'}${u.redirectChain?.length?` redirects ${u.redirectChain.length} -> ${u.finalUrl}`:''}${u.xRobotsTag?` X-Robots-Tag: ${u.xRobotsTag}`:''}${u.contentEncoding?` encoding ${u.contentEncoding}`:' no compression'} bytes ${u.bytes}`,
+      u.evidence||'', '', '', '', '', '', '', u.url, `status ${u.status??'—'}`, '']);
+    for(const i of result.crawl.issues)rows.push([target,i.url,'',i.id,'fail',i.severity,i.problem,i.evidence,
+      i.problem,i.why,'',i.effort||'manual',i.solution,i.verify,i.proof?.page||i.url,i.proof?.observed||i.evidence,i.proof?.exactChange||i.solution]);
+  }
   return rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
 }
 
@@ -992,6 +1257,9 @@ export function cleanJsonReport(result,target,gate=null){
       critical:(result.critical||[]).map(c=>c.id)},
     readiness:result.readiness||null,engines:result.engines||null,
     ...(result.site?{pageCount:result.pageCount,totalPages:result.totalPages,capped:!!result.capped,pages,siteChecks}:{}),
+    ...(result.crawl?{crawl:{health:result.crawl.health,summary:result.crawl.summary,options:result.crawl.options,
+      urls:result.crawl.urls,issues:result.crawl.issues,
+      sitemap:result.crawl.sitemap,robots:result.crawl.robots}}:{}),
     checks,
     ...(gate?{gate}:{})};
 }

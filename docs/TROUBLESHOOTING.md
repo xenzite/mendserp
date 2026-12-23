@@ -34,17 +34,17 @@ node scripts/audit.mjs  # prints usage and exits 2 — that is expected with no 
 - **Problem:** `node scripts/audit.mjs https://example.com --crawl` errors
   with "Could not fetch any page", or the page count is far below the site's
   real size.
-- **Why:** Crawl mode discovers pages from `https://example.com/sitemap.xml`
-  and audits at most 100 of them. No sitemap, a sitemap on another host, or
-  pages that fail to fetch all shrink the crawl. The cap is deliberate so a
-  huge site cannot hang the audit.
-- **Steps:** 1. Open `/sitemap.xml` in a browser — it must list absolute
-  URLs on the same host. 2. If missing, create one (see the `seo-sitemap`
-  skill; `fix.mjs --base` can generate one from a local folder).
-  3. If the host is slow or rate-limiting, lower `--concurrency` (try `2`).
-  4. For a local build, audit the folder instead — no network involved.
-- **Verify:** The report header shows a realistic page count, and says
-  "(first 100 of N)" when the cap applied.
+- **Why:** The crawler seeds from sitemaps and follows internal links, but
+  stops at `--max-pages` (default 100) and `--max-depth` (default 5), and
+  respects robots.txt — blocked sections are reported, not fetched. A
+  localhost/private URL is refused by the SSRF guard on purpose.
+- **Steps:** 1. Raise the cap: `--crawl --max-pages 500`. 2. Check the crawl
+  section for robots-blocked or error URLs. 3. If the host is slow or
+  rate-limiting, lower `--concurrency` (try `2`) and raise `--crawl-delay`.
+  4. For your OWN local dev server only, add `--allow-private`; for a local
+  build folder, audit the folder instead — no network involved.
+- **Verify:** The crawl summary shows a realistic crawled count and says
+  when the `--max-pages` cap truncated the crawl.
 
 ## The score is low but the site "looks fine"
 

@@ -24,7 +24,11 @@ disagree with us in the open. If a weight looks wrong, open an issue.
    what was observed there, so every finding can be verified by hand.
 4. A site score is `85%` average page score + `15%` site-wide checks
    (duplicate titles/descriptions, broken internal links, reciprocal
-   hreflang). A critical failure on any page caps the site score at 49 too.
+   hreflang; in `--crawl` mode also the crawl checks below). A critical
+   failure on any page caps the site score at 49 too. Crawl health (the
+   percent bar in crawl reports) is the share of crawled URLs with no crawl
+   issue, minus 5 points per critical issue — a checklist view, not a
+   ranking claim.
 5. Readiness percentages (Technical / Content / Authority / AI-search, and
    per-engine) reuse the same weights inside each group — they are views of
    the same checklist, not separate opinions.
@@ -67,6 +71,15 @@ disagree with us in the open. If a weight looks wrong, open an issue.
 | `favicon` | 1 | Recognisable in tabs and results. |
 | `favicon-sizes` | 1 | Crisp icon everywhere. |
 | `external-links` | 1 | Citing credible sources supports E-E-A-T. |
+| `crawl-status` (crawl) | 8 | Crawled URLs returning 4xx/5xx or timing out cannot be indexed. |
+| `crawl-indexability` (crawl) | 8 | Sitemap/linked URLs blocked by robots or noindex (meta or X-Robots-Tag) send contradictory signals. |
+| `crawl-redirects` (crawl) | 6 | Chains >1 hop and loops lose signals and visitors. |
+| `crawl-canonical-chain` (crawl) | 6 | Canonical chains/loops/bad targets are usually ignored. |
+| `sitemap-deep` (crawl) | 6 | Duplicate/cross-host/invalid sitemap entries waste crawl budget. |
+| `robots-deep` (crawl) | 5 | Malformed robots rules are ignored or over-block. |
+| `crawl-orphans` (crawl) | 4 | Orphan/deep pages get little authority and late discovery. |
+| `schema-deep` (crawl) | 4 | Missing required fields = no rich-result eligibility. |
+| `crawl-compression` (crawl) | 3 | Uncompressed HTML slows first paint on mobile networks. |
 | `llms-txt` | 1 | A proposed convention some AI tools read. **Google has said it does not use llms.txt**, so it carries the lowest weight: cheap to add, never a substitute for crawlable content. Earlier versions weighted it 5 — that was wrong, and v0.8 fixes it. |
 
 ## Honest limits

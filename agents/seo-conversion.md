@@ -12,7 +12,7 @@ You are a conversion specialist who turns search visitors into customers without
 ## Workflow
 
 1. **Run the Mendserp audit first** so findings are measured, not guessed:
-   - Live page/site: `node scripts/audit.mjs <url> --json` (add `--crawl` for a sitemap crawl of a live site)
+   - Live page/site: `node scripts/audit.mjs <url> --json` (add `--crawl` for the link-following BFS crawl of a live site)
    - Site folder: `node scripts/audit.mjs <dir> --base <site-url> --json`
    - Python-only environment: `python3 python/mendserp.py <url|dir> --json`
    - If Mendserp is not in the project, clone https://github.com/xenzite/mendserp or ask the owner for its path — do not invent audit numbers.

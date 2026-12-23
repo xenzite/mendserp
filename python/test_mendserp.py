@@ -13,7 +13,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mendserp import audit_html, load_target, parse_html, progress_bar, render_report  # noqa: E402
+from mendserp import (SsrfBlockedError, assert_public_url, audit_html, is_private_ip,  # noqa: E402
+                      load_target, parse_html, parse_robots, progress_bar, render_report,
+                      robots_allows, validate_schema, validate_sitemap)
 
 ROOT = Path(__file__).resolve().parent.parent
 GOOD = ROOT / "test" / "fixtures" / "good-site"
@@ -174,6 +176,59 @@ class CliTests(unittest.TestCase):
         self.assertEqual(js["status"], "fail")
         self.assertIn("empty #root shell", js["detail"])
         self.assertIn("Vite SPA", js["solution"])
+
+
+class V09GuardAndDeepValidationTests(unittest.TestCase):
+    def test_ssrf_guard_blocks_private_and_metadata(self):
+        for ip in ("127.0.0.1", "10.0.0.5", "172.16.1.1", "192.168.1.1",
+                   "169.254.169.254", "::1", "fe80::1", "fd00::1"):
+            self.assertTrue(is_private_ip(ip), ip)
+        self.assertFalse(is_private_ip("93.184.216.34"))
+        for url in ("http://localhost/admin", "http://127.0.0.1/",
+                    "http://metadata.google.internal/", "file:///etc/passwd",
+                    "https://user:pass@example.com/"):
+            with self.assertRaises(SsrfBlockedError, msg=url):
+                assert_public_url(url)
+        with self.assertRaises(SsrfBlockedError):
+            assert_public_url("https://evil.example/", resolver=lambda h: ["10.1.2.3"])
+        self.assertEqual(
+            assert_public_url("https://example.com/", resolver=lambda h: ["93.184.216.34"]),
+            "https://example.com/")
+        assert_public_url("http://127.0.0.1:3000/", allow_private=True)
+
+    def test_robots_longest_match_and_validation(self):
+        parsed = parse_robots("User-agent: *\nDisallow: /private\nAllow: /private/public\n"
+                              "Disallow: /*.pdf$\nSitemap: /relative.xml\nnonsense\n")
+        self.assertFalse(robots_allows(parsed, "https://x.example/private/a")["allowed"])
+        self.assertTrue(robots_allows(parsed, "https://x.example/private/public/a")["allowed"])
+        self.assertFalse(robots_allows(parsed, "https://x.example/doc.pdf")["allowed"])
+        messages = " ".join(i["message"] for i in parsed["issues"])
+        self.assertIn("not an absolute URL", messages)
+        self.assertIn('not "field: value"', messages)
+
+    def test_sitemap_and_schema_deep_validation(self):
+        result = validate_sitemap(
+            "<urlset><url><loc>https://example.com/a</loc><lastmod>2999-01-01</lastmod>"
+            "<priority>2</priority></url><url><loc>https://example.com/a</loc></url>"
+            "<url><loc>/relative</loc></url></urlset>", origin="https://example.com")
+        messages = " ".join(i["message"] for i in result["issues"])
+        for needle in ("future", "priority", "duplicate", "not an absolute"):
+            self.assertIn(needle, messages)
+        schema = validate_schema(
+            '<script type="application/ld+json">{"@context":"https://schema.org",'
+            '"@type":"Article","headline":"H","author":{"@type":"Person","name":"A"},'
+            '"datePublished":"2026-12-01"}</script>'
+            '<script type="application/ld+json">{"@type":"Product","name":"W"}</script>',
+            "https://example.com/a")
+        self.assertEqual(schema["richEligible"], ["Article"])
+        self.assertIn("offers", " ".join(i["message"] for i in schema["issues"]))
+
+    def test_audit_carries_deep_validation_and_report_section(self):
+        result = audit_fixture(GOOD)
+        self.assertIn("deepValidation", result)
+        self.assertEqual(result["deepValidation"]["sitemap"]["kind"], "urlset")
+        self.assertIn("## Deep validation (robots / sitemap / schema)",
+                      render_report(result, str(GOOD)))
 
 
 if __name__ == "__main__":

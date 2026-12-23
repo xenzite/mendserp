@@ -20,6 +20,7 @@ python3 python/mendserp.py ./my-site --base https://example.com
 
 # Structured output for agents and scripts
 python3 python/mendserp.py ./my-site --json
+python3 python/mendserp.py http://127.0.0.1:8000 --allow-private  # own dev server only
 
 # Save the Markdown report
 python3 python/mendserp.py ./my-site --out report.md
@@ -32,9 +33,11 @@ impact, and whether it is auto or manual — and ends with **Your next 3 steps**
 
 - **Python edition** (this folder): the core audit, anywhere Python 3.10+
   runs. Ideal for Python projects, data pipelines and CI images without Node.
-- **Node edition** (repo root): the full toolkit — 30 checks, multi-page and
-  sitemap-crawl audits, HTML reports, ranking-readiness scores, and the safe
-  auto-fix mode (`scripts/fix.mjs`, dry-run by default).
+- **Node edition** (repo root): the full toolkit — multi-page audits, the
+  link-following BFS crawler (`--crawl`), HTML reports, ranking-readiness
+  scores, and the safe auto-fix mode (`scripts/fix.mjs`, dry-run by default).
+  The Python edition includes the SSRF guard and deep robots/sitemap/schema
+  validation (`deepValidation` in `--json`), but not the BFS crawler.
 
 ## Test
 

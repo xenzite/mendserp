@@ -20,7 +20,7 @@ The target decides the mode:
 | Target | What happens |
 |---|---|
 | `https://example.com/page` | Fetches that one page, plus `/robots.txt`, `/sitemap.xml`, `/llms.txt` from the same origin |
-| `https://example.com --crawl` | Reads the live `sitemap.xml`, fetches up to 100 listed pages in parallel, scores the site |
+| `https://example.com --crawl` | Link-following BFS crawl: seeds from sitemaps (index recursion) + the start URL, follows internal links, records status/redirects/X-Robots-Tag/canonical chains/depth/orphans, deep-validates sitemap/robots/schema, scores the site |
 | `./index.html` | Audits one local file |
 | `./dist` (a folder) | Audits every `.html` page in the folder (first 100), with site-wide duplicate and broken-internal-link checks |
 
@@ -29,8 +29,15 @@ Options:
 | Flag | Meaning |
 |---|---|
 | `--base https://example.com` | Production base URL. Enables canonical-match and HTTPS checks for local files/folders, and correct fix commands in the report |
-| `--crawl` | Whole live site via its sitemap (URL targets only) |
-| `--concurrency 8` | Pages fetched at once while crawling (default 8; lower it for fragile hosting) |
+| `--crawl` | Whole live site: BFS crawl from sitemap seed + internal links (URL targets only). `--max-pages` alone also implies `--crawl` |
+| `--max-pages 100` | Crawl cap (default 100). The report says when the cap truncated the crawl |
+| `--max-depth 5` | Deepest link depth to follow from the start URL (default 5; sitemap seeds start at depth 1) |
+| `--concurrency 4` | Pages fetched at once within a crawl level (default 4; lower it for fragile hosting) |
+| `--crawl-delay 100` | Minimum milliseconds between request starts to the same host (default 100). A robots.txt `Crawl-delay` asking for slower is honoured |
+| `--timeout 10000` | Per-request timeout in milliseconds (default 10000) |
+| `--max-bytes 2097152` | Response size cap in bytes (default 2 MiB); larger bodies are truncated and flagged |
+| `--ignore-robots` | Crawl even where robots.txt disallows. Your own site only — default is to respect robots.txt and report blocked URLs without fetching them |
+| `--allow-private` | Disable the SSRF address guard (localhost/private/metadata). **Only for your own local dev server** — never for a URL someone else gave you |
 | `--json` | Machine-readable output for agents, scripts, and dated baselines |
 | `--ci` | CI mode: print only clean, stable JSON (`schemaVersion: 1`, no parsed-HTML blob) to stdout; exit `1` when the gate fails (see below) |
 | `--baseline baseline.json` | Compare against a saved baseline (from `--ci` or `--json`); any check that regressed pass → fail fails the gate |
@@ -49,8 +56,10 @@ Examples:
 # One live page
 node scripts/audit.mjs https://example.com/products/wallet
 
-# Whole live site
+# Whole live site (BFS crawl: sitemap seed + internal links)
 node scripts/audit.mjs https://example.com --crawl
+node scripts/audit.mjs https://example.com --crawl --max-pages 500 --max-depth 4 --crawl-delay 200 --html crawl.html --csv crawl.csv
+node scripts/audit.mjs http://127.0.0.1:8000 --crawl --allow-private   # your own dev server only
 
 # Local build folder, with the real domain so canonicals can be checked
 node scripts/audit.mjs ./dist --base https://example.com --out report.md --html report.html
@@ -72,6 +81,38 @@ Every report starts with a **visual percent summary** (overall score,
 Technical / Content / Authority / AI-search readiness, per-engine readiness),
 then top fixes, then each failed check as **Problem → Why → Solution code →
 Steps → Verify**, then your next 3 steps.
+
+### Crawl mode and the SSRF guard
+
+`--crawl` fetches `robots.txt` first and respects it (longest-match
+Allow/Disallow, wildcards, `Crawl-delay`), seeds the queue from sitemaps
+(robots.txt `Sitemap:` lines + `/sitemap.xml`, recursing into sitemap
+indexes) and the start URL, then follows internal links breadth-first.
+Canonical targets on the same host are fetched too, so canonical
+chains/loops/bad targets are proven, not guessed. External links are
+counted, never fetched. The crawl section (Markdown/HTML/JSON/CSV and the
+clean `--ci` JSON under `crawl`) shows a **Crawl health** percent bar, a
+per-URL evidence table (status, depth, inlinks, indexable, redirect hops,
+`X-Robots-Tag`, compression) and every issue — HTTP errors, broken internal
+links, redirect chains/loops, sitemap/noindex/robots contradictions,
+canonical problems, orphans, deep pages, missing compression, deep
+sitemap/robots/schema findings — as **Problem → Why → Solution → Steps →
+Verify** with proof (page → observed → exact change). New site checks
+(`crawl-status`, `crawl-redirects`, `crawl-indexability`,
+`crawl-canonical-chain`, `crawl-orphans`, `crawl-compression`,
+`sitemap-deep`, `robots-deep`, `schema-deep`) feed the site score; weights
+are published in [SCORING.md](SCORING.md).
+
+Every remote fetch (crawl and single-URL, Node and Python) goes through an
+**SSRF guard**: http/https only, no embedded credentials, and localhost /
+private / loopback / link-local / multicast / reserved / cloud-metadata
+addresses are refused — including integer-encoded IPs, hostnames resolving
+to private addresses, and every redirect hop (redirects are followed
+manually with loop detection). Responses are time- and size-capped and
+rate-limited per host. Honest limit: DNS is validated immediately before
+each request, but the platform fetch re-resolves when connecting, so a
+hostile DNS server flipping answers between lookups (rebinding/TOCTOU)
+cannot be fully pinned with zero dependencies without breaking TLS.
 
 Exit codes: `0` when the audit ran (even if the score is low — a low score is
 a finding, not a crash), `2` when no target was given. A target that does not
@@ -162,14 +203,17 @@ not needed for normal SEO work.
 ## Python edition — `python/mendserp.py`
 
 ```bash
-python3 python/mendserp.py <url|file|dir> [--json] [--base https://example.com] [--out report.md]
+python3 python/mendserp.py <url|file|dir> [--json] [--base https://example.com] [--out report.md] [--allow-private]
 python3 python/mendserp.py --version
 ```
 
 Standard-library only. It runs the core audit checks and prints the same
-style of report (visual summary, Problem → Solution steps). The Node edition
-is the full-featured one (crawl mode, HTML report, fix script, wider check
-set); use Python where Node is unavailable.
+style of report (visual summary, Problem → Solution steps), with the same
+SSRF guard (`--allow-private` for your own dev server only) and deep
+robots/sitemap/schema validation (`deepValidation` in `--json`, a Deep
+validation section in the report). The Node edition is the full-featured
+one (BFS crawl mode, HTML report, fix script, wider check set); use Python
+where Node is unavailable.
 
 ## npm shortcuts
 

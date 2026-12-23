@@ -15,7 +15,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 ## Workflow (beginner A-Z)
 1. Run the audit before changing anything:
    ```bash
-   node scripts/audit.mjs <site-url> --crawl   # live site via sitemap.xml, up to 100 pages
+   node scripts/audit.mjs <site-url> --crawl --max-pages 500   # BFS crawl: sitemap seed + internal links
    node scripts/audit.mjs <dir> --base <site-url>   # local build folder
    ```
 2. **Show the visual percent summary first**, before any detail — copy the
@@ -32,8 +32,9 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Checks in scope
 - **Mendserp audit checks:** `robots-txt`, `robots-crawlers`, `indexable`, `canonical`, `canonical-match`, `sitemap`, `https`, `broken-internal-links`, `hreflang`, `page-weight`, `render-blocking`.
+- **Crawl checks (`--crawl`):** `crawl-status`, `crawl-redirects` (chains/loops), `crawl-indexability` (robots/noindex/X-Robots-Tag contradictions), `crawl-canonical-chain`, `crawl-orphans`, `crawl-compression`, `sitemap-deep`, `robots-deep`, `schema-deep` — per-URL evidence table + Problem → Why → Solution → Steps → Verify. Robots is respected; the SSRF guard refuses private/metadata targets (`--allow-private` only for the user's own dev server).
 - **Manual / external (the audit cannot see these — check or ask, and label
-  them as manual in your report):** HTTP status codes and redirect chains (curl -I), server logs, Search Console Coverage/Page indexing report, JavaScript rendering differences, crawl budget on very large sites.
+  them as manual in your report):** server logs, Search Console Coverage/Page indexing report, crawl budget on very large sites.
 
 ## Report every finding like this
 **Problem → Why it matters → Solution (exact code/text) → Steps 1-2-3 →

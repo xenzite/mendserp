@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.8.3-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.8.3"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.9.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.9.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -91,7 +91,8 @@ cd mendserp
 
 # Audit a live page, a file, or a whole site folder (multi-page)
 node scripts/audit.mjs https://example.com
-node scripts/audit.mjs https://example.com --crawl   # whole live site via sitemap, pages fetched in parallel
+node scripts/audit.mjs https://example.com --crawl   # link-following BFS crawl: sitemap seed + internal links
+node scripts/audit.mjs https://example.com --crawl --max-pages 500 --max-depth 4 --crawl-delay 200
 node scripts/audit.mjs ./my-site --base https://example.com
 node scripts/audit.mjs ./my-site --base https://example.com --html report.html
 node scripts/audit.mjs ./my-site --base https://example.com --csv report.csv  # spreadsheet-ready CSV report
@@ -162,6 +163,8 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | 25 specialist agents | Technical, content, schema, GEO/AI-search, performance, local, e-commerce, international, backlinks, fixer, keyword, competitor, images, video, news, app-store, accessibility, security, analytics, conversion, internal linking, duplicate content, redirects, mobile, crawl/indexing — see [agents/README.md](agents/README.md) |
 | SEO audit | 31 checks scored out of 100 (weights published in [docs/SCORING.md](docs/SCORING.md); a `noindex` or blocked search crawler is a 🔴 critical warning that caps the score at 49): title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity + reciprocal/x-default site check, JS-rendering shell warning (Next/Nuxt/Astro/Angular/Vite SPA), schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Rendered diff (optional) | `--render` renders the page in your system Chrome/Chromium (headless, nothing downloaded, zero dependencies stay zero) and diffs served HTML vs post-JavaScript DOM — words/links/images and title/meta/canonical/H1/social tags marked only-rendered when crawlers reading raw HTML would miss them. The score still grades the served HTML; no Chrome installed = audit runs as before with setup instructions |
+| Crawler (v0.9) | `--crawl` is a real link-following BFS crawler: sitemap seed (index recursion) + internal links, per-URL status, redirect chain/loop, `X-Robots-Tag`, compression, canonical chain/loop, crawl depth, orphan pages, deep sitemap/robots/schema validation (required fields, deprecated types, rich-result eligibility). Crawl section with visual percent + Problem → Why → Solution → Steps → Verify + proof in Markdown/HTML/JSON/CSV/CI |
+| SSRF guard | Every remote fetch (first URL and every redirect hop) refuses localhost/private/loopback/link-local/metadata addresses, including hostnames resolving to them; timeout + size caps, robots respected, per-host rate limit (`--crawl-delay`). `--allow-private` only for your own local dev server |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
 | Auto-fix | Deterministic fixes applied to **every page** of your site folder: per-page canonical + `og:url`, viewport, Open Graph/Twitter tags from each page's own title and description, `lang` — per-file dry-run diff first, `--write` to apply |
 | `robots.txt` / `sitemap.xml` | Generates both when missing; never overwrites existing ones |
@@ -175,7 +178,7 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | IndexNow submit | `node scripts/indexnow.mjs <url> --key YOUR_KEY` notifies Bing/Yandex-family engines that a URL changed; dry-run by default, `--write` to submit, key stays yours (flag or `INDEXNOW_KEY`) |
 | Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → **Evidence** (exact page + what was observed) → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
 | CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
-| Performance | Sitemap crawl fetches pages in parallel (concurrency limit, default 8), robots/sitemap/llms cached in memory, folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
+| Performance | Crawl fetches level-by-level with a concurrency limit (default 4, `--concurrency`) and a per-host rate limit (default 100 ms, `--crawl-delay`; robots `Crawl-delay` honoured), folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/mendserp.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
 
@@ -239,7 +242,7 @@ Plain English by default; add `--lang bn` for an optional Bangla summary section
 Could Mendserp be written in Rust or C++ and parse HTML faster per page? Yes — a compiled binary would win a raw parsing race. We chose Node with **zero dependencies** anyway, on purpose:
 
 - **Install friction kills agent tools.** Mendserp's users are AI coding agents and the people driving them. Node is already installed wherever Claude Code, Codex, Cursor, Gemini CLI, Copilot or Windsurf run, so Mendserp works the second you clone it — no compiler, no binary download per OS/architecture, no `npm install` of a dependency tree, no supply-chain risk from packages we do not control.
-- **The bottleneck is the network, not the parser.** Auditing a live site spends its time waiting on HTTP. Mendserp attacks that directly: sitemap pages are fetched in parallel with a concurrency limit (`--crawl`, default 8 at a time), and `robots.txt` / `sitemap.xml` / `llms.txt` are fetched once and cached in memory. Local folder audits read pages in parallel too.
+- **The bottleneck is the network, not the parser.** Auditing a live site spends its time waiting on HTTP. Mendserp attacks that directly: the BFS crawler fetches each depth level in parallel with a concurrency limit (`--crawl`, default 4 at a time) plus a polite per-host rate limit, and `robots.txt` / `sitemap.xml` / `llms.txt` are fetched once. Local folder audits read pages in parallel too.
 - **It is already fast where it counts.** Run `npm run benchmark` — on a typical machine the audit core processes thousands of fixture pages per second in-process, so a 100-page site audit is dominated by fetching, not checking.
 
 Strength here is **reach + speed**: the fastest tool is the one that runs everywhere, instantly, inside the agent you already use. That is also why there is now a [Python edition](python/README.md): the core audit in stdlib-only Python for projects and CI images where Python is present but Node is not — same checks, same weights, same plain-English help.

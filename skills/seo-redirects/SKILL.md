@@ -15,7 +15,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 ## Workflow (beginner A-Z)
 1. Run the audit before changing anything:
    ```bash
-   node scripts/audit.mjs <site-url> --crawl   # current live pages
+   node scripts/audit.mjs <site-url> --crawl --max-pages 500   # BFS crawl: status + redirect chain/loop per URL
    node scripts/audit.mjs <dir> --base <site-url>   # broken-internal-links in the new build
    ```
 2. **Show the visual percent summary first**, before any detail — copy the
@@ -32,8 +32,9 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Checks in scope
 - **Mendserp audit checks:** `broken-internal-links`, `canonical`, `canonical-match`, `sitemap`, `indexable`, `https`.
+- **Crawl checks (`--crawl`):** `crawl-redirects` and `crawl-status` report every chain (>1 hop), loop and error URL with hop-by-hop evidence; re-crawl after deploying the map to prove one-hop landings.
 - **Manual / external (the audit cannot see these — check or ask, and label
-  them as manual in your report):** Status codes per old URL, chain/loop detection, traffic/link value per URL, console change-of-address, redirect performance cost.
+  them as manual in your report):** traffic/link value per URL, console change-of-address, redirect performance cost.
 
 ## Report every finding like this
 **Problem → Why it matters → Solution (exact code/text) → Steps 1-2-3 →

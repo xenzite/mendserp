@@ -1,13 +1,23 @@
 #!/usr/bin/env node
 import { writeFile, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadTarget, auditHtml, auditSite, auditRemoteSite, renderReport, renderHtmlReport, renderCsvReport, escapeHtml, cleanJsonReport, evaluateGate } from './lib/seo.mjs';
+import { loadTarget, auditHtml, auditSite, renderReport, renderHtmlReport, renderCsvReport, escapeHtml, cleanJsonReport, evaluateGate } from './lib/seo.mjs';
+import { crawlSite } from './lib/crawl.mjs';
 import { renderWithChrome, diffRendered, renderDiffMarkdown, renderDiffHtml } from './lib/render.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl] [--render] [--chrome /path/to/chrome] [--concurrency 8] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
+// Numeric flag validation: a typo must be a usage error, never a silent
+// fallback that crawls more (or faster) than the user asked.
+const numFlag=(name,def,{min,max}={})=>{
+  const raw=flagVal(name);if(raw==null)return def;
+  const n=Number(raw);
+  if(!Number.isFinite(n)||(min!=null&&n<min)||(max!=null&&n>max)){
+    console.error(`${name} needs a number${min!=null?` from ${min}`:''}${max!=null?` to ${max}`:''}, got: ${raw}`);process.exit(2);}
+  return n;
+};
 // CI gate: --ci prints only clean, stable JSON (schemaVersion 1) to stdout
 // and exits 1 when the gate fails — a regression vs --baseline, a score
 // below --fail-under, or (with neither given) any critical check failing.
@@ -19,15 +29,29 @@ const failUnder=failUnderRaw==null?null:Number(failUnderRaw);
 if(failUnderRaw!=null&&(!Number.isFinite(failUnder)||failUnder<0||failUnder>100)){
   console.error(`--fail-under needs a number from 0 to 100, got: ${failUnderRaw}`);process.exit(2);}
 const base=flagVal('--base');
+// SSRF guard is on by default for every remote fetch (see docs/COMMANDS.md).
+// --allow-private is only for auditing your OWN local dev server.
+const allowPrivate=args.includes('--allow-private');
+const isUrl=/^https?:\/\//.test(target);
+const crawl=isUrl&&(args.includes('--crawl')||flagVal('--max-pages')!=null);
 let result, servedHtml=null, renderTarget=target;
-if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
-  // Whole live site via sitemap.xml, pages fetched in parallel.
-  result=await auditRemoteSite(target,{concurrency:Math.max(1,+flagVal('--concurrency')||8)});
-}else if(!/^https?:\/\//.test(target)&&(await stat(target)).isDirectory()){
+if(crawl){
+  // Link-following BFS crawl: sitemap seed + internal links, robots
+  // respected, SSRF-guarded, rate-limited. See scripts/lib/crawl.mjs.
+  result=await crawlSite(target,{
+    maxPages:Math.floor(numFlag('--max-pages',100,{min:1,max:100000})),
+    maxDepth:Math.floor(numFlag('--max-depth',5,{min:0,max:50})),
+    concurrency:Math.max(1,Math.floor(numFlag('--concurrency',4,{min:1,max:32}))),
+    delayMs:numFlag('--crawl-delay',100,{min:0,max:60000}),
+    timeoutMs:numFlag('--timeout',10000,{min:100,max:120000}),
+    maxBytes:Math.floor(numFlag('--max-bytes',2*1024*1024,{min:1024,max:64*1024*1024})),
+    respectRobots:!args.includes('--ignore-robots'),
+    allowPrivate});
+}else if(!isUrl&&(await stat(target)).isDirectory()){
   result=await auditSite(target,{base});
   renderTarget=join(target,'index.html');
 }else{
-  const data=await loadTarget(target);
+  const data=await loadTarget(target,{allowPrivate});
   servedHtml=data.html;
   result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null});
 }
@@ -35,7 +59,7 @@ if(/^https?:\/\//.test(target)&&args.includes('--crawl')){
 // served HTML; --render only adds a served-vs-rendered comparison, using a
 // system Chrome/Chromium if one exists. Nothing is downloaded.
 if(args.includes('--render')){
-  if(servedHtml==null){try{servedHtml=(await loadTarget(target)).html;}catch{servedHtml='';}}
+  if(servedHtml==null){try{servedHtml=(await loadTarget(target,{allowPrivate})).html;}catch{servedHtml='';}}
   const rendered=await renderWithChrome(renderTarget,{chromePath:flagVal('--chrome'),timeoutMs:Math.max(5000,+flagVal('--render-timeout')||30000)});
   result.renderDiff=rendered.available?{...diffRendered(servedHtml,rendered.html),url:rendered.url,chrome:rendered.chrome}:rendered;
   if(!result.renderDiff.available)console.error(`--render skipped: ${result.renderDiff.error||'no Chrome/Chromium found'}\n${result.renderDiff.instructions||''}`);

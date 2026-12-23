@@ -14,8 +14,10 @@ A score is a checklist result, not a ranking guarantee.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
+import socket
 import sys
 import urllib.error
 import urllib.request
@@ -23,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-__version__ = "0.8.3"
+__version__ = "0.9.0"
 
 # Plain-English help for every fix: why it matters, impact, and who does the work.
 FIX_HELP = {
@@ -462,6 +464,11 @@ def audit_html(
         )
         top_fixes.append({**check, "why": why, "impact": impact, "effort": effort})
     return {
+        "deepValidation": {
+            "robots": parse_robots(robots_txt),
+            "sitemap": validate_sitemap(sitemap, origin=("{0.scheme}://{0.netloc}".format(urlparse(url)) if url else None)),
+            "schema": validate_schema(html, url),
+        },
         "score": min(round(got / total * 100) if total else 0,
                      CRITICAL_SCORE_CAP if any(c["status"] == "fail" and c["severity"] == "critical" for c in checks) else 100),
         "critical": [c for c in checks if c["status"] == "fail" and c["severity"] == "critical"],
@@ -471,31 +478,365 @@ def audit_html(
     }
 
 
-def _fetch_text(url: str) -> str | None:
-    request = urllib.request.Request(url, headers={"User-Agent": f"Mendserp/{__version__} (+https://github.com/xenzite/mendserp)"})
+# ---- SSRF guard + deep validation (v0.9, mirrors the Node crawler) -------
+# Auditing a URL must never probe the machine Mendserp runs on: http/https
+# only, no embedded credentials, no localhost/private/loopback/link-local/
+# multicast/reserved/metadata addresses — including hostnames resolving to
+# them, and every redirect hop. Responses are time- and size-capped.
+# allow_private exists only for your OWN local dev server.
+_METADATA_HOSTS = {"metadata.google.internal", "metadata", "instance-data", "instance-data-compute"}
+
+
+def is_private_ip(value: str) -> bool:
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        ip = ipaddress.ip_address(str(value).strip().strip("[]").split("%")[0])
+    except ValueError:
+        return True  # unparseable = not provably public
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return not ip.is_global
+
+
+class SsrfBlockedError(ValueError):
+    pass
+
+
+def assert_public_url(url: str, *, allow_private: bool = False, resolver=None) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — scheme {parsed.scheme} is not http/https")
+    if parsed.username or parsed.password:
+        raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — URLs with embedded credentials are refused")
+    if allow_private:
+        return url
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost") or host in _METADATA_HOSTS:
+        raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — host {host} is local/metadata")
+    try:
+        ipaddress.ip_address(host)
+        if is_private_ip(host):
+            raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — {host} is a private/reserved address")
+        return url
+    except ValueError as exc:
+        if isinstance(exc, SsrfBlockedError):
+            raise
+    resolve = resolver or (lambda h: sorted({info[4][0] for info in socket.getaddrinfo(h, None)}))
+    try:
+        addresses = resolve(host)
+    except OSError as exc:
+        raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — DNS lookup failed for {host} ({exc})") from exc
+    if not addresses:
+        raise SsrfBlockedError(f"Blocked by SSRF guard: {url} — DNS returned no addresses for {host}")
+    for address in addresses:
+        if is_private_ip(address):
+            raise SsrfBlockedError(
+                f"Blocked by SSRF guard: {url} — {host} resolves to private/reserved address {address}")
+    return url
+
+
+def parse_robots(txt: str | None) -> dict:
+    """Parse robots.txt into groups/sitemaps with malformed-line issues."""
+    groups: list[dict] = []
+    sitemaps: list[str] = []
+    issues: list[dict] = []
+    if txt is None:
+        return {"present": False, "groups": groups, "sitemaps": sitemaps,
+                "issues": [{"severity": "medium", "message": "robots.txt is missing (404 or unreachable)"}]}
+    agents: list[str] = []
+    rules: list[dict] = []
+    crawl_delay = None
+    seen_rule = False
+
+    def flush() -> None:
+        nonlocal agents, rules, crawl_delay, seen_rule
+        if agents:
+            groups.append({"agents": agents, "rules": rules, "crawlDelay": crawl_delay})
+        agents, rules, crawl_delay, seen_rule = [], [], None, False
+
+    for i, raw in enumerate(txt.splitlines(), 1):
+        line = raw.split("#")[0].strip()
+        if not line:
+            continue
+        m = re.match(r"^([a-z][a-z-]*)\s*:\s*(.*)$", line, re.I)
+        if not m:
+            issues.append({"severity": "medium",
+                           "message": f'robots.txt line {i} is not "field: value": "{raw.strip()[:80]}"'})
+            continue
+        key, val = m.group(1).lower(), m.group(2).strip()
+        if key == "user-agent":
+            if seen_rule:
+                flush()
+            agents.append(val.lower())
+        elif key in ("disallow", "allow"):
+            seen_rule = True
+            if val and not val.startswith(("/", "*")):
+                issues.append({"severity": "medium",
+                               "message": f'robots.txt line {i}: {key} path "{val}" does not start with /'})
+            rules.append({"type": key, "path": val})
+        elif key == "crawl-delay":
+            seen_rule = True
+            try:
+                crawl_delay = float(val)
+            except ValueError:
+                issues.append({"severity": "low",
+                               "message": f'robots.txt line {i}: Crawl-delay "{val}" is not a number of seconds'})
+        elif key == "sitemap":
+            if not re.match(r"https?://", val, re.I):
+                issues.append({"severity": "high",
+                               "message": f'robots.txt line {i}: Sitemap "{val}" is not an absolute URL'})
+            else:
+                sitemaps.append(val)
+        elif key in ("host", "clean-param"):
+            pass  # Yandex extensions
+        else:
+            issues.append({"severity": "low",
+                           "message": f'robots.txt line {i}: unknown field "{key}" (most crawlers ignore it)'})
+    flush()
+    return {"present": True, "groups": groups, "sitemaps": sitemaps, "issues": issues}
+
+
+def robots_allows(parsed: dict, url: str, agent: str = "mendserp") -> dict:
+    """Longest matching rule wins; Allow wins ties."""
+    if not parsed.get("present"):
+        return {"allowed": True, "rule": None}
+    parts = urlparse(url)
+    path = parts.path + (("?" + parts.query) if parts.query else "")
+    token = agent.lower()
+    group = next((g for g in parsed["groups"] if token in g["agents"]), None) \
+        or next((g for g in parsed["groups"] if "*" in g["agents"]), None)
+    if not group:
+        return {"allowed": True, "rule": None}
+    best = None
+    for rule in group["rules"]:
+        rule_path = rule["path"]
+        if not rule_path:
+            continue
+        anchored = rule_path.endswith("$")
+        pattern = re.escape(rule_path[:-1] if anchored else rule_path).replace(r"\*", ".*")
+        if re.match("^" + pattern + ("$" if anchored else ""), path):
+            if best is None or len(rule_path) > len(best["path"]) \
+                    or (len(rule_path) == len(best["path"]) and rule["type"] == "allow"):
+                best = rule
+    if best is None:
+        return {"allowed": True, "rule": None, "crawlDelay": group.get("crawlDelay")}
+    return {"allowed": best["type"] == "allow",
+            "rule": f"{best['type'].capitalize()}: {best['path']}",
+            "crawlDelay": group.get("crawlDelay")}
+
+
+_CHANGEFREQ = {"always", "hourly", "daily", "weekly", "monthly", "yearly", "never"}
+
+
+def validate_sitemap(xml: str | None, *, origin: str | None = None) -> dict:
+    """Deep sitemap validation: kind, entries, duplicates, lastmod, etc."""
+    issues: list[dict] = []
+    if not xml:
+        return {"kind": None, "entries": [],
+                "issues": [{"severity": "medium", "message": "sitemap is empty or unreachable"}]}
+    is_index = bool(re.search(r"<sitemapindex[\s>]", xml, re.I))
+    is_urlset = bool(re.search(r"<urlset[\s>]", xml, re.I))
+    if not is_index and not is_urlset:
+        issues.append({"severity": "high",
+                       "message": "sitemap has neither <urlset> nor <sitemapindex> — crawlers will reject it"})
+    entries = []
+    block_re = r"<sitemap>([\s\S]*?)</sitemap>" if is_index else r"<url>([\s\S]*?)</url>"
+    for block in re.findall(block_re, xml, re.I):
+        entry = {}
+        for name in ("loc", "lastmod", "changefreq", "priority"):
+            m = re.search(rf"<{name}>\s*([^<]*?)\s*</{name}>", block, re.I)
+            entry[name] = m.group(1).strip() if m else None
+        entries.append(entry)
+    if (is_index or is_urlset) and not entries:
+        issues.append({"severity": "high", "message": "sitemap contains no entries"})
+    if len(entries) > 50000:
+        issues.append({"severity": "high",
+                       "message": f"sitemap has {len(entries)} entries — over the 50,000 URL limit per file"})
+    seen: set[str] = set()
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    for entry in entries:
+        loc = entry["loc"]
+        if not loc:
+            issues.append({"severity": "high", "message": "sitemap entry without <loc>"})
+            continue
+        if not re.match(r"https?://", loc, re.I):
+            issues.append({"severity": "high", "url": loc,
+                           "message": f"sitemap <loc> is not an absolute URL: {loc}"})
+            continue
+        if loc in seen:
+            issues.append({"severity": "medium", "url": loc, "message": f"duplicate sitemap entry: {loc}"})
+        seen.add(loc)
+        if origin and urlparse(loc).netloc != urlparse(origin).netloc:
+            issues.append({"severity": "medium", "url": loc,
+                           "message": f"sitemap entry is on a different host: {loc}"})
+        if loc.startswith("http://"):
+            issues.append({"severity": "medium", "url": loc,
+                           "message": f"sitemap entry uses http:// (use the https canonical): {loc}"})
+        if entry["lastmod"]:
+            try:
+                when = datetime.fromisoformat(entry["lastmod"].replace("Z", "+00:00"))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                if when > now:
+                    issues.append({"severity": "medium", "url": loc,
+                                   "message": f"sitemap lastmod {entry['lastmod']} is in the future for {loc}"})
+            except ValueError:
+                issues.append({"severity": "medium", "url": loc,
+                               "message": f'sitemap lastmod "{entry["lastmod"]}" is not a valid date for {loc}'})
+        if entry["changefreq"] and entry["changefreq"].lower() not in _CHANGEFREQ:
+            issues.append({"severity": "low", "url": loc,
+                           "message": f'sitemap changefreq "{entry["changefreq"]}" is invalid for {loc}'})
+        if entry["priority"]:
+            try:
+                priority = float(entry["priority"])
+                if not 0 <= priority <= 1:
+                    raise ValueError
+            except ValueError:
+                issues.append({"severity": "low", "url": loc,
+                               "message": f'sitemap priority "{entry["priority"]}" is outside 0.0-1.0 for {loc}'})
+    return {"kind": "index" if is_index else "urlset" if is_urlset else None,
+            "entries": entries, "issues": issues}
+
+
+SCHEMA_REQUIRED = {
+    "Article": ["headline", "author", "datePublished"],
+    "NewsArticle": ["headline", "author", "datePublished", "image"],
+    "BlogPosting": ["headline", "author", "datePublished"],
+    "Product": ["name"], "LocalBusiness": ["name", "address"],
+    "Organization": ["name", "url"], "WebSite": ["name", "url"],
+    "Person": ["name"], "BreadcrumbList": ["itemListElement"],
+    "FAQPage": ["mainEntity"],
+    "VideoObject": ["name", "description", "thumbnailUrl", "uploadDate"],
+    "Event": ["name", "startDate", "location"],
+    "Recipe": ["name", "image", "recipeIngredient", "recipeInstructions"],
+    "JobPosting": ["title", "description", "datePosted", "hiringOrganization", "jobLocation"],
+    "Review": ["itemReviewed", "reviewRating", "author"],
+    "AggregateRating": ["ratingValue", "reviewCount"],
+}
+SCHEMA_DEPRECATED = {
+    "HowTo": "Google removed HowTo rich results (2023)",
+    "FAQPage": "Google shows FAQ rich results only for well-known authoritative government/health sites since 2023",
+    "SpecialAnnouncement": "deprecated — no longer supported for rich results",
+    "ClaimReview": "fact-check rich results were retired by Google (2025)",
+}
+_RICH_TYPES = {"Article", "NewsArticle", "BlogPosting", "Product", "LocalBusiness",
+               "BreadcrumbList", "VideoObject", "Event", "Recipe", "JobPosting", "Review"}
+
+
+def validate_schema(html: str, url: str | None = None) -> dict:
+    """Required fields per @type, deprecated types, rich-result eligibility
+    (eligibility is not a guarantee of a rich result)."""
+    issues: list[dict] = []
+    entities: list[dict] = []
+    blocks = re.findall(r'<script[^>]+application/ld\+json[^>]*>([\s\S]*?)</script>', html or "", re.I)
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+            return
+        if not isinstance(node, dict):
+            return
+        types = node.get("@type") or []
+        for type_name in types if isinstance(types, list) else [types]:
+            missing = [f for f in SCHEMA_REQUIRED.get(type_name, [])
+                       if node.get(f) in (None, "", [])]
+            if type_name == "Product" and not (node.get("offers") or node.get("review")
+                                               or node.get("aggregateRating")):
+                missing.append("offers (or review/aggregateRating)")
+            if type_name == "Product" and node.get("offers"):
+                offers = node["offers"][0] if isinstance(node["offers"], list) else node["offers"]
+                if isinstance(offers, dict):
+                    missing += [f"offers.{f}" for f in ("price", "priceCurrency")
+                                if offers.get(f) is None]
+            entities.append({"type": type_name, "missing": missing,
+                             "deprecated": SCHEMA_DEPRECATED.get(type_name),
+                             "richEligible": type_name in _RICH_TYPES and not missing})
+            if missing:
+                issues.append({"severity": "medium", "url": url,
+                               "message": f"{type_name} schema on {url or 'page'} is missing required "
+                                          f"field(s): {', '.join(missing)} — not eligible for its rich "
+                                          "result until added (true facts only)"})
+            if type_name in SCHEMA_DEPRECATED:
+                issues.append({"severity": "low", "url": url,
+                               "message": f"{type_name} schema on {url or 'page'}: {SCHEMA_DEPRECATED[type_name]}"})
+        for key, value in node.items():
+            if key != "@type":
+                walk(value)
+
+    for i, block in enumerate(blocks, 1):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            issues.append({"severity": "high", "url": url,
+                           "message": f"JSON-LD block {i} on {url or 'page'} is invalid JSON"})
+            continue
+        if isinstance(data, dict):
+            if "schema.org" not in str(data.get("@context", "")):
+                issues.append({"severity": "medium", "url": url,
+                               "message": f'JSON-LD block {i} on {url or "page"} has no '
+                                          '"@context": "https://schema.org"'})
+            if not data.get("@type") and not data.get("@graph"):
+                issues.append({"severity": "medium", "url": url,
+                               "message": f"JSON-LD block {i} on {url or 'page'} has no @type (and no @graph)"})
+        walk(data)
+    return {"blocks": len(blocks), "entities": entities, "issues": issues,
+            "richEligible": [e["type"] for e in entities if e["richEligible"]]}
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Re-check every redirect hop against the SSRF guard."""
+
+    def __init__(self, allow_private: bool = False) -> None:
+        super().__init__()
+        self.allow_private = allow_private
+        self.hops = 0
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        self.hops += 1
+        if self.hops > 10:
+            raise urllib.error.URLError("Too many redirects (>10)")
+        assert_public_url(newurl, allow_private=self.allow_private)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_text(url: str, *, allow_private: bool = False, timeout: float = 10,
+                max_bytes: int = 2 * 1024 * 1024) -> str | None:
+    try:
+        assert_public_url(url, allow_private=allow_private)
+    except SsrfBlockedError:
+        return None
+    request = urllib.request.Request(
+        url, headers={"User-Agent": f"Mendserp/{__version__} (+https://github.com/xenzite/mendserp)",
+                      "Accept-Encoding": "identity"})
+    opener = urllib.request.build_opener(_GuardedRedirectHandler(allow_private))
+    try:
+        with opener.open(request, timeout=timeout) as response:
             if response.status != 200:
                 return None
             charset = response.headers.get_content_charset() or "utf-8"
-            return response.read().decode(charset, errors="replace")
+            return response.read(max_bytes).decode(charset, errors="replace")
     except (urllib.error.URLError, OSError, ValueError):
         return None
 
 
-def load_target(target: str) -> dict:
+def load_target(target: str, *, allow_private: bool = False) -> dict:
     """Load a URL, HTML file or site folder, plus robots/sitemap/llms if present."""
     if re.match(r"https?://", target):
-        html = _fetch_text(target)
+        try:
+            assert_public_url(target, allow_private=allow_private)
+        except SsrfBlockedError as exc:
+            raise SystemExit(f"{exc} (use --allow-private only for your own local dev server)") from exc
+        html = _fetch_text(target, allow_private=allow_private)
         if html is None:
             raise SystemExit(f"Could not fetch {target}")
         origin = "{0.scheme}://{0.netloc}".format(urlparse(target))
         return {
             "html": html,
             "url": target,
-            "robots_txt": _fetch_text(urljoin(origin + "/", "robots.txt")),
-            "sitemap": _fetch_text(urljoin(origin + "/", "sitemap.xml")),
-            "llms_txt": _fetch_text(urljoin(origin + "/", "llms.txt")),
+            "robots_txt": _fetch_text(urljoin(origin + "/", "robots.txt"), allow_private=allow_private),
+            "sitemap": _fetch_text(urljoin(origin + "/", "sitemap.xml"), allow_private=allow_private),
+            "llms_txt": _fetch_text(urljoin(origin + "/", "llms.txt"), allow_private=allow_private),
         }
     path = Path(target)
     if not path.exists():
@@ -579,6 +920,16 @@ def render_report(result: dict, target: str) -> str:
                 f"- **Problem:** {c.get('problem', c['detail'])}\n"
                 f"- **Why:** {c.get('why', '')}{block}")
         problem_solution = "## Problem → Solution (every failed check)\n\n" + "\n\n".join(items) + "\n\n"
+    deep = result.get("deepValidation") or {}
+    deep_issues = [i for part in ("robots", "sitemap", "schema")
+                   for i in (deep.get(part) or {}).get("issues", [])]
+    deep_section = ""
+    if deep:
+        lines = "\n".join(f"- [{i['severity']}] {i['message']}" for i in deep_issues) \
+            or "- No deep-validation issues: robots.txt, sitemap and schema parse cleanly."
+        eligible = ", ".join((deep.get("schema") or {}).get("richEligible", [])) or "none"
+        deep_section = (f"## Deep validation (robots / sitemap / schema)\n\n{lines}\n\n"
+                        f"Rich-result eligible types (eligibility is not a guarantee): {eligible}\n\n")
     return (
         "# Mendserp SEO report\n\n"
         f"Target: `{target}`  \n**Score: {result['score']}/100**\n\n"
@@ -589,6 +940,7 @@ def render_report(result: dict, target: str) -> str:
            if result.get("critical") else "")
         + f"| | Check | Detail |\n|---|---|---|\n{rows}\n\n"
         f"## Top fixes\n{fixes}\n\n"
+        f"{deep_section}"
         f"{problem_solution}"
         f"## Your next 3 steps\n{steps}\n\n"
         "_Generated by Mendserp (Python edition). A score is a checklist result, not a ranking guarantee._\n"
@@ -604,10 +956,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="structured output for agents and scripts")
     parser.add_argument("--base", default=None, help="site base URL, e.g. https://example.com (enables the HTTPS check for local files)")
     parser.add_argument("--out", default=None, help="write the Markdown report to this file")
+    parser.add_argument("--allow-private", action="store_true",
+                        help="allow private/localhost URLs (SSRF guard off) — only for your own local dev server")
     parser.add_argument("--version", action="version", version=f"Mendserp {__version__} (Python edition)")
     args = parser.parse_args(argv)
 
-    data = load_target(args.target)
+    data = load_target(args.target, allow_private=args.allow_private)
     url = data["url"] or (args.base.rstrip("/") + "/" if args.base else None)
     result = audit_html(
         data["html"],
