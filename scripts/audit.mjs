@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { loadTarget, auditHtml, auditSite, renderReport, renderHtmlReport, renderCsvReport, escapeHtml, cleanJsonReport, evaluateGate } from './lib/seo.mjs';
 import { crawlSite } from './lib/crawl.mjs';
 import { renderWithChrome, diffRendered, renderDiffMarkdown, renderDiffHtml } from './lib/render.mjs';
+import { buildLinkGraph, analyzeContent, analyzeImages, frameworkFixPlan, combineIntel, renderIntelMarkdown, renderIntelHtmlSection, renderIntelCsv } from './lib/intel.mjs';
+import { loadPages, detectForDir } from './lib/load-pages.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
 // fallback that crawls more (or faster) than the user asked.
 const numFlag=(name,def,{min,max}={})=>{
@@ -55,6 +57,22 @@ if(crawl){
   servedHtml=data.html;
   result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null});
 }
+// v1.0 Graph+Fix intelligence (--intel): link graph, content, images and
+// framework fix plan for a local site folder, appended to every report
+// format. Score is unchanged — intelligence is evidence, not a new grade.
+if(args.includes('--intel')){
+  if(isUrl||crawl){console.error('--intel needs a local site folder (graph/content/image analysis reads your files). For a live site, crawl first (--crawl --json) and use: node scripts/intel.mjs compare you.json competitor.json');process.exit(2);}
+  const {dir:siteDir,pages:ipages,fileInfo}=await loadPages(target,{base});
+  const graph=buildLinkGraph(ipages);
+  const framework=await detectForDir(siteDir,ipages,flagVal('--framework'));
+  result.intel=combineIntel([graph,analyzeContent(ipages),analyzeImages(ipages,{fileInfo}),
+    frameworkFixPlan(ipages,{framework,base,graph})]);
+  if(flagVal('--map')){
+    const {renderGraphHtml}=await import('./lib/intel.mjs');
+    await writeFile(flagVal('--map'),renderGraphHtml(graph));
+    console.error(`Link map written to ${flagVal('--map')}`);
+  }
+}
 // Optional headless rendering diff. Core audit above always grades the
 // served HTML; --render only adds a served-vs-rendered comparison, using a
 // system Chrome/Chromium if one exists. Nothing is downloaded.
@@ -66,9 +84,10 @@ if(args.includes('--render')){
 }
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target));
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):''));
 if(htmlOut){
   let html=renderHtmlReport(result,target);
+  if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
   if(result.renderDiff)html=html.replace('</main>',`<div class="card">${renderDiffHtml(result.renderDiff,escapeHtml)}</div></main>`);
   await writeFile(htmlOut,html);
 }
@@ -88,6 +107,7 @@ if(ci){
   console.log(JSON.stringify({target,...result},null,2));
 }else{
   let report=renderReport(result,target,flagVal('--lang')||'en');
+  if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
   const out=flagVal('--out');
   if(out){await writeFile(out,report);console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);}

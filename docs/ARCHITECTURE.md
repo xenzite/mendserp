@@ -14,6 +14,9 @@ scripts/
   drift.mjs        CLI: compare baseline vs current audit JSON (exit 1 on regression)
   indexnow.mjs     CLI: ping changed URLs to IndexNow (dry-run by default)
   benchmark.mjs    CLI: timing harness for the audit engine
+  intel.mjs       CLI: v1.0 Graph+Fix (graph/content/images/compare/search/fix-plan)
+  lib/intel.mjs    pure analyzers: link graph, content, images, compare, GSC/Bing, framework plans
+  lib/load-pages.mjs  folder -> normalized pages + local image facts (shared loader)
   lib/seo.mjs      the engine: parsing, checks, solutions, reports, SSRF guard + safeFetch
   lib/crawl.mjs    BFS crawler: robots/sitemap/schema deep validation, crawl issues
 python/
@@ -74,6 +77,21 @@ Three target modes share the same per-page engine:
   the same result shape as folder audits, so all report formats work.
   (`auditRemoteSite`, the pre-0.9 sitemap-only fetch, remains exported for
   compatibility and also routes through the SSRF guard.)
+
+## Graph+Fix intelligence (v1.0)
+
+`scripts/lib/intel.mjs` holds pure, dependency-free analyzers that take
+normalized pages (`extractPage`: anchors with text, images, headings,
+paragraphs, author/date, JSON-LD) and return one shared shape —
+`{kind, health, summary, tables, issues}` — so a single renderer serves
+Markdown/HTML/JSON/CSV with the visual percent summary and
+Problem → Why → Solution → Steps → Verify + proof on every issue.
+`scripts/intel.mjs` is the CLI; `audit --intel` appends the same sections
+to the audit report without changing the score; `fix --framework` reuses
+the framework planner. Link score is an iterative PageRank-style
+computation (damping 0.85, normalized to 100). Framework plans only ever
+create new files under `mendserp-fixes/` on `--write` — never merged,
+never overwritten, missing copy stays MANUAL. Guide: docs/GRAPH-FIX.md.
 
 ## The check model
 

@@ -59,3 +59,5 @@ approves, on a branch where possible, and show the diff. Never invent facts,
 reviews, prices, ratings, or credentials — `MANUAL` items need the user's real
 content. A score is a checklist result: **never guarantee rankings, traffic,
 indexing, citations, or revenue.**
+
+**v1.0:** `node scripts/intel.mjs images <dir>` — format/WebP-AVIF, size, oversized, lazy, srcset, LCP preload, dimensions measured from local files (`fix.mjs` applies width/height).

@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-0.9.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 0.9.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.0.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.0.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -31,7 +31,7 @@
 
 </div>
 
-Most SEO tools hand you a long report and leave the work to you. Mendserp is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, backed by **31 skills** and **25 specialist agents**, then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
+Most SEO tools hand you a long report and leave the work to you. Mendserp is an open-source SEO plugin for AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and Windsurf — that audits every page of your site in seconds, shows a **visual percent summary** first, then every failed check as **Problem → Why → Solution code → Steps 1-2-3 → Verify** with exact copy-paste snippets built from your own title, description and URL, ends with **your next 3 steps**, backed by **31 skills** and **25 specialist agents**, maps your internal-link graph, reads content and images in depth, compares you with a competitor crawl, prioritizes your Search Console data, writes framework-aware fix plans (Next/Astro/WordPress/Shopify/Hugo), then safely applies the deterministic fixes itself: canonical, Open Graph, viewport, `robots.txt`, `sitemap.xml`, and an `llms.txt` generator for AI-search readiness. Every fix starts as a dry-run plan, and a re-audit proves the score moved.
 
 <div align="center">
 
@@ -96,6 +96,13 @@ node scripts/audit.mjs https://example.com --crawl --max-pages 500 --max-depth 4
 node scripts/audit.mjs ./my-site --base https://example.com
 node scripts/audit.mjs ./my-site --base https://example.com --html report.html
 node scripts/audit.mjs ./my-site --base https://example.com --csv report.csv  # spreadsheet-ready CSV report
+
+# Graph + Fix intelligence (v1.0): link graph + visual map, content, images, framework plan
+node scripts/intel.mjs all ./my-site --base https://example.com --map link-map.html
+node scripts/audit.mjs ./my-site --base https://example.com --intel   # same, inside the audit report
+node scripts/intel.mjs compare you.json competitor.json              # two crawls, head-to-head
+node scripts/intel.mjs search queries.csv --previous last-month.csv  # GSC/Bing: priority, striking distance, decay
+node scripts/fix.mjs ./my-site --base https://example.com --framework next --redirects pairs.csv  # dry-run plan
 
 # Drift: save a baseline, compare later — what got fixed, what regressed
 node scripts/audit.mjs https://example.com --crawl --json > baseline.json
@@ -164,6 +171,12 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | SEO audit | 31 checks scored out of 100 (weights published in [docs/SCORING.md](docs/SCORING.md); a `noindex` or blocked search crawler is a 🔴 critical warning that caps the score at 49): title/meta presence **and length**, canonical + canonical-match, viewport, `lang`, Open Graph, Twitter card, single H1, heading order, image alt + dimensions, favicon + sizes, indexability, HTTPS, page weight, render-blocking scripts, hreflang validity + reciprocal/x-default site check, JS-rendering shell warning (Next/Nuxt/Astro/Angular/Vite SPA), schema types, thin-content word count, internal/external links, robots.txt crawler blocking |
 | Rendered diff (optional) | `--render` renders the page in your system Chrome/Chromium (headless, nothing downloaded, zero dependencies stay zero) and diffs served HTML vs post-JavaScript DOM — words/links/images and title/meta/canonical/H1/social tags marked only-rendered when crawlers reading raw HTML would miss them. The score still grades the served HTML; no Chrome installed = audit runs as before with setup instructions |
 | Crawler (v0.9) | `--crawl` is a real link-following BFS crawler: sitemap seed (index recursion) + internal links, per-URL status, redirect chain/loop, `X-Robots-Tag`, compression, canonical chain/loop, crawl depth, orphan pages, deep sitemap/robots/schema validation (required fields, deprecated types, rich-result eligibility). Crawl section with visual percent + Problem → Why → Solution → Steps → Verify + proof in Markdown/HTML/JSON/CSV/CI |
+| Link graph + visual map (v1.0) | `intel graph`: in/out links, click depth, orphans, iterative link score (strongest = 100), anchor-quality scoring (generic/empty/over-optimized), and a standalone HTML map (`--map`) — columns = depth, circle size = link score, red = orphan |
+| Framework-aware fix (v1.0) | `intel fix-plan` / `fix --framework`: Next.js Metadata, Astro SEO props, WordPress Yoast/Rank Math field map, Shopify Liquid, Hugo front matter — plus redirect maps (Netlify/Apache/Nginx/Next/WordPress), internal-link suggestions, schema generate + validate, and image dimensions measured from local files. Dry-run diff, writes only new files under `mendserp-fixes/`, never auto-merged, never invented |
+| Content intelligence (v1.0) | `intel content`: near-duplicate detection (5-word shingles), keyword cannibalization, thin content, readability (Flesch), direct-answer score, entities, E-E-A-T signals |
+| Image depth (v1.0) | `intel images`: format (WebP/AVIF vs legacy), file size, intrinsic vs displayed size, oversized, lazy-load, srcset/sizes, LCP preload/fetchpriority, alt + dimensions |
+| Competitor compare (v1.0) | `intel compare you.json rival.json`: two crawls head-to-head — scores, readiness, per-check pass rates, biggest gaps, wins, schema-type gap |
+| Search data priorities (v1.0) | `intel search queries.csv`: Google Search Console / Bing Webmaster CSV import — priority list, striking distance (positions 4-20), CTR gap, content decay vs a previous export |
 | SSRF guard | Every remote fetch (first URL and every redirect hop) refuses localhost/private/loopback/link-local/metadata addresses, including hostnames resolving to them; timeout + size caps, robots respected, per-host rate limit (`--crawl-delay`). `--allow-private` only for your own local dev server |
 | Multi-page site audit | Point it at a folder: every `.html` page audited (up to 100), per-page scores + one site score, duplicate title/description detection, broken internal links |
 | Auto-fix | Deterministic fixes applied to **every page** of your site folder: per-page canonical + `og:url`, viewport, Open Graph/Twitter tags from each page's own title and description, `lang` — per-file dry-run diff first, `--write` to apply |

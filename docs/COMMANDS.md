@@ -49,6 +49,9 @@ Options:
 | `--render` | Optional: render the page in your system Chrome/Chromium (headless) and diff served HTML vs post-JavaScript DOM. Core audit stays raw HTML; nothing is downloaded |
 | `--chrome /path/to/chrome` | Browser to use for `--render` (or set `MENDSERP_CHROME`). Without it, Mendserp looks on PATH and in standard install locations |
 | `--render-timeout 30000` | Milliseconds to wait for rendering (default 30000) |
+| `--intel` | v1.0 Graph+Fix intelligence for a local folder: link graph, content, images, framework fix plan appended to MD/HTML/CSV/JSON (score unchanged). See [GRAPH-FIX.md](GRAPH-FIX.md) |
+| `--map link-map.html` | With `--intel`: also write the standalone visual link map |
+| `--framework next` | With `--intel`: force the framework fix plan (next/astro/wordpress/shopify/hugo/static; default auto-detect) |
 
 Examples:
 
@@ -125,7 +128,7 @@ failing. `--ci` stdout is always parseable JSON; gate reasons go to stderr.
 ## Safe fix — `scripts/fix.mjs`
 
 ```bash
-node scripts/fix.mjs <file|dir> [--base https://example.com] [--write]
+node scripts/fix.mjs <file|dir> [--base https://example.com] [--framework next|astro|wordpress|shopify|hugo|static] [--redirects pairs.csv] [--write]
 ```
 
 **Dry-run by default.** Without `--write` it prints the plan and changes
@@ -146,6 +149,15 @@ What it can do, deterministically, from facts already on the page:
   from your existing site name and `--base` URL, for you to review and add
   yourself. Mendserp never injects schema into a page automatically.
 
+- Add image `width`/`height` measured from your local image files
+  (PNG/JPEG/GIF/WebP/SVG headers) where missing.
+- With `--framework` (or `--redirects pairs.csv`): also plan suggested
+  files under `mendserp-fixes/` — Next.js Metadata, Astro SEO props,
+  WordPress Yoast/Rank Math field map, Shopify Liquid, Hugo front matter,
+  redirect maps (Netlify/Apache/Nginx/Next/WordPress), internal-link
+  suggestions, schema skeleton. Dry-run diff first; `--write` creates
+  only new files, never overwrites, never auto-merges into your app.
+
 What it refuses to invent (reported as `MANUAL`): meta descriptions,
 `og:image`, image alt text, schema facts. Those need your real content —
 follow the Problem → Solution steps in the audit report.
@@ -153,6 +165,28 @@ follow the Problem → Solution steps in the audit report.
 Notes: for a folder target, head-tag fixes apply to `index.html`; apply the
 same tags to your templates so every page benefits. Work on a branch and read
 the diff before deploying.
+
+## Graph + Fix intelligence — `scripts/intel.mjs` (v1.0)
+
+```bash
+node scripts/intel.mjs all      ./dist --base https://example.com --map link-map.html
+node scripts/intel.mjs graph    ./dist --base https://example.com --map link-map.html
+node scripts/intel.mjs content  ./dist
+node scripts/intel.mjs images   ./dist
+node scripts/intel.mjs fix-plan ./dist --base https://example.com [--framework next] [--redirects pairs.csv] [--write]
+node scripts/intel.mjs compare  you.json competitor.json [--label-a You] [--label-b Rival]
+node scripts/intel.mjs search   queries.csv [--previous last-month.csv]
+# every command: [--json] [--out report.md] [--html report.html] [--csv report.csv]
+```
+
+Link graph + visual map (in/out, depth, orphans, iterative link score,
+anchor quality), content intelligence (near-duplicates, cannibalization,
+thin, readability, direct answer, entities, E-E-A-T), image depth
+(format/size/WebP-AVIF/lazy/srcset/LCP/oversized), competitor compare of
+two crawls, Search Console/Bing CSV priorities (striking distance, CTR
+gap, decay), and framework-aware fix plans. Visual percent summary first,
+Problem → Why → Solution → Steps → Verify with proof in MD/HTML/JSON/CSV.
+Full guide: [GRAPH-FIX.md](GRAPH-FIX.md).
 
 ## Drift — `scripts/drift.mjs`
 
@@ -222,6 +256,7 @@ From the repo root (`package.json` scripts):
 ```bash
 npm run audit -- ./dist --base https://example.com
 npm run fix -- ./dist --base https://example.com        # dry-run
+npm run intel -- all ./dist --base https://example.com  # Graph+Fix intelligence
 npm test                                                 # node --test
 npm run benchmark
 ```

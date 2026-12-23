@@ -61,3 +61,5 @@ approves, on a branch where possible, and show the diff. Never invent facts,
 reviews, prices, ratings, or credentials — `MANUAL` items need the user's real
 content. A score is a checklist result: **never guarantee rankings, traffic,
 indexing, citations, or revenue.**
+
+**v1.0:** export Search Console Queries/Pages or Bing Keywords CSV, then `node scripts/intel.mjs search queries.csv --previous last-month.csv` for priority list, striking distance, CTR gap and decay.

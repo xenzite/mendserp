@@ -11,8 +11,9 @@
     "demo": "node scripts/audit.mjs test/fixtures/bad-site --out examples/demo-report.md",
     "fix": "node scripts/fix.mjs",
     "test": "node --test",
-    "benchmark": "node scripts/benchmark.mjs"
+    "benchmark": "node scripts/benchmark.mjs",
+    "intel": "node scripts/intel.mjs"
   },
   "type": "module",
-  "version": "0.9.0"
+  "version": "1.0.0"
 }

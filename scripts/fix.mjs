@@ -3,12 +3,19 @@
 // Dry-run by default: shows a per-file diff plan, writes nothing. --write
 // applies. Never overwrites existing robots.txt / sitemap.xml / llms.txt,
 // never invents a meta description, og:image or alt text.
-import { readFile, writeFile, stat } from 'node:fs/promises';
-import { join, dirname, relative, basename } from 'node:path';
+import { readFile, writeFile, stat, mkdir } from 'node:fs/promises';
+import { join, dirname, relative, basename, resolve } from 'node:path';
 import { parseHtml, listHtml } from './lib/seo.mjs';
-const args=process.argv.slice(2); const target=args.find((a,i)=>!a.startsWith('--')&&args[i-1]!=='--base');
+import { parseImageSize, buildLinkGraph, frameworkFixPlan, parseRedirectCsv } from './lib/intel.mjs';
+import { loadPages, detectForDir, FRAMEWORKS } from './lib/load-pages.mjs';
+const args=process.argv.slice(2);
+const VALUE_FLAGS=['--base','--framework','--redirects'];
+const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
+const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
 const write=args.includes('--write'); const bi=args.indexOf('--base'); const base=bi>-1?args[bi+1].replace(/\/$/,''):null;
-if(!target){console.error('Usage: node scripts/fix.mjs <file|dir> [--base https://example.com] [--write]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/fix.mjs <file|dir> [--base https://example.com] [--framework next|astro|wordpress|shopify|hugo|static] [--redirects pairs.csv] [--write]');process.exit(2);}
+const forcedFramework=flagVal('--framework');
+if(forcedFramework&&!FRAMEWORKS.includes(forcedFramework)){console.error(`--framework must be next|astro|wordpress|shopify|hugo|static, got: ${forcedFramework}`);process.exit(2);}
 const st=await stat(target); const dir=st.isDirectory()?target:dirname(target);
 const files=st.isDirectory()?await listHtml(dir):[target];
 if(!files.length){console.error(`No .html pages found in ${target}`);process.exit(2);}
@@ -49,6 +56,25 @@ for(const file of files){
   if(!p.description)noteManual('write a meta description (Mendserp will not invent one)',rel);
   if(!p.ogImage)noteManual('add og:image (needs a real image URL)',rel);
   if(p.imagesNoAlt>0)noteManual('add meaningful alt text to images without alt (Mendserp will not invent alt text)',rel);
+  // Image dimensions measured from the local file header (PNG/JPEG/GIF/
+  // WebP/SVG) — deterministic, so safe to apply. Remote/missing images
+  // stay MANUAL; Mendserp never guesses a size.
+  for(const m of [...html.matchAll(/<img\b[^>]*>/gi)]){
+    const tag=m[0];
+    const src=(tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)||[])[1];
+    if(!src||/^(https?:)?\/\//i.test(src)||src.startsWith('data:'))continue;
+    const hasW=/\bwidth\s*=/i.test(tag),hasH=/\bheight\s*=/i.test(tag);
+    if(hasW&&hasH)continue;
+    const imgPath=src.startsWith('/')?join(dir,src.slice(1).split(/[?#]/)[0])
+      :resolve(dirname(file),src.split(/[?#]/)[0]);
+    let intrinsic=null;
+    try{intrinsic=parseImageSize((await readFile(imgPath)).subarray(0,65536));}catch{}
+    if(!intrinsic)continue;
+    const attrs=(hasW?'':` width="${intrinsic.width}"`)+(hasH?'':` height="${intrinsic.height}"`);
+    const newTag=tag.replace(/\s*\/?>$/,attrs+'>');
+    html=html.replace(tag,newTag);
+    added.push(`<img src="${src}"${attrs}> (dimensions measured from local file)`);
+  }
   if(html!==before)changed.push({file,rel,html,added});
 }
 const exists=async n=>{try{await stat(join(dir,n));return true;}catch{return false;}};
@@ -70,6 +96,23 @@ if(!hp.schemaValid&&base&&siteName&&!await exists('suggested-schema.json')){
   newFiles['suggested-schema.json']=JSON.stringify(schema,null,2)+'\n';
 }
 if(!hp.schemaValid&&!(base&&siteName))noteManual('add Schema.org JSON-LD (needs your site name and --base URL for a suggested skeleton)',home.rel);
+// Framework-aware plan (--framework / --redirects): suggested files under
+// mendserp-fixes/ for review — Next metadata, Astro props, WordPress
+// Yoast/Rank Math field map, Shopify Liquid, Hugo front matter, redirect
+// maps, internal-link suggestions, schema skeleton. Never auto-merged,
+// never overwrites an existing file.
+if(forcedFramework||flagVal('--redirects')){
+  const {pages:ipages}=await loadPages(dir,{base});
+  const framework=await detectForDir(dir,ipages,forcedFramework);
+  const redirects=flagVal('--redirects')?parseRedirectCsv(await readFile(flagVal('--redirects'),'utf8')):[];
+  const plan=frameworkFixPlan(ipages,{framework,base,redirects,graph:buildLinkGraph(ipages)});
+  for(const f of plan.files){
+    if(await exists(f.path))noteManual(`planned file ${f.path} already exists — not overwritten`,f.path);
+    else newFiles[f.path]=f.content;
+  }
+  for(const i of plan.issues)noteManual(i.problem,i.page);
+  console.error(`Framework plan: ${framework} — ${plan.files.length} suggested file(s), ${plan.suggestions.length} internal-link suggestion(s), ${redirects.length} redirect(s). Review under mendserp-fixes/; nothing is merged into your app.`);
+}
 const planLines=[];
 for(const c of changed){
   planLines.push(`${c.rel}:`);
@@ -87,7 +130,7 @@ else if(!write){
     +'\nRe-run with --write to apply.');
 }else{
   for(const c of changed)await writeFile(c.file,c.html);
-  for(const[n,c]of Object.entries(newFiles))await writeFile(join(dir,n),c);
+  for(const[n,c]of Object.entries(newFiles)){await mkdir(dirname(join(dir,n)),{recursive:true});await writeFile(join(dir,n),c,{flag:'wx'});}
   console.log(`Applied to ${changed.length} of ${files.length} page(s):\n`+planLines.join('\n'));
   if(manualLines.length)console.log(manualLines.join('\n'));
 }

@@ -64,3 +64,5 @@ approves, on a branch where possible, and show the diff. Never invent facts,
 reviews, prices, ratings, or credentials — `MANUAL` items need the user's real
 content. A score is a checklist result: **never guarantee rankings, traffic,
 indexing, citations, or revenue.**
+
+**v1.0:** crawl both sites (`audit <url> --crawl --json > x.json`), then `node scripts/intel.mjs compare you.json rival.json` for head-to-head gaps/wins and schema-type gap.
