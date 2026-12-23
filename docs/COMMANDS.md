@@ -56,6 +56,9 @@ Options:
 | `--no-config` | Skip config discovery for this run |
 | `--sarif report.sarif` | Also write a SARIF 2.1.0 report for GitHub code scanning (see [GITHUB-ACTION.md](GITHUB-ACTION.md)) |
 | `--pr-comment comment.md` | Also write compact PR-comment Markdown (score bars, gate verdict, top fixes) |
+| `--logs access.log` | v1.2: append server-log analysis + AI-bot analytics (local file only, never uploaded). `--sitemap sitemap.xml` / `--known crawl.json` for orphan/uncrawled, `--robots robots.txt` for AI-bot verdicts. See [LOGS-AI.md](LOGS-AI.md) |
+| `--citability` | v1.2: append AI citability score per page (local folder) |
+| `--cwv` | v1.2: append Core Web Vitals lab (your Chrome: LCP/CLS/TBT + assets). `--psi` adds PageSpeed Insights FIELD data with your `MENDSERP_PSI_KEY` (BYOK) |
 
 Examples:
 

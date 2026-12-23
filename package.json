@@ -1,7 +1,7 @@
 {
   "name": "mendserp",
-  "version": "1.1.0",
-  "description": "SEO audit that fixes itself — inside any AI coding agent. Zero dependencies: audit, safe auto-fix, MCP server, GitHub Action + SARIF, crawl, link graph, drift proof.",
+  "version": "1.2.0",
+  "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Zero dependencies: audit, safe auto-fix, MCP, GitHub Action + SARIF, crawl, link graph, log analyser, AI citability, CWV lab, extraction, monitoring.",
   "type": "module",
   "bin": {
     "mendserp": "bin/mendserp.mjs"
@@ -14,7 +14,8 @@
     "./workflow": "./scripts/lib/workflow.mjs",
     "./crawl": "./scripts/lib/crawl.mjs",
     "./intel": "./scripts/lib/intel.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./logs-ai": "./scripts/lib/logs-ai.mjs"
   },
   "files": [
     "bin/",
@@ -63,7 +64,12 @@
     "llms-txt",
     "geo",
     "aeo",
-    "zero-dependencies"
+    "zero-dependencies",
+    "log-analysis",
+    "core-web-vitals",
+    "geo",
+    "ai-citability",
+    "monitoring"
   ],
   "homepage": "https://github.com/xenzite/mendserp",
   "repository": {

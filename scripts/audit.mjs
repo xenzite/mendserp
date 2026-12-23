@@ -8,11 +8,13 @@ import { buildLinkGraph, analyzeContent, analyzeImages, frameworkFixPlan, combin
 import { loadPages, detectForDir } from './lib/load-pages.mjs';
 import { loadConfig, configDirForTarget } from './lib/config.mjs';
 import { renderSarif, renderPrComment } from './lib/workflow.mjs';
+import { parseLogs, analyzeLogs, analyzeAiBots, knownUrlsFrom, analyzeCitability,
+  measureCwvChrome, analyzeAssets, buildCwvResult, fetchPsi } from './lib/logs-ai.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
 // fallback that crawls more (or faster) than the user asked.
 const numFlag=(name,def,{min,max}={})=>{
@@ -93,12 +95,55 @@ if(args.includes('--render')){
   result.renderDiff=rendered.available?{...diffRendered(servedHtml,rendered.html),url:rendered.url,chrome:rendered.chrome}:rendered;
   if(!result.renderDiff.available)console.error(`--render skipped: ${result.renderDiff.error||'no Chrome/Chromium found'}\n${result.renderDiff.instructions||''}`);
 }
+// v1.2 Logs+AI: --logs (local file only, never uploaded), --citability
+// (local folder), --cwv (own Chrome lab; --psi adds BYOK field data).
+// Appended to every report format; the audit score is unchanged.
+{
+  const parts=[];
+  if(flagVal('--logs')){
+    const parsed=parseLogs(await readFile(flagVal('--logs'),'utf8'));
+    let knownUrls=[];
+    for(const f of [flagVal('--sitemap'),flagVal('--known')].filter(Boolean))
+      knownUrls=knownUrls.concat(knownUrlsFrom(await readFile(f,'utf8')));
+    parts.push(analyzeLogs(parsed.entries,{knownUrls,skipped:parsed.skipped,formats:parsed.formats}));
+    let robotsTxt=flagVal('--robots')?await readFile(flagVal('--robots'),'utf8'):null;
+    if(robotsTxt==null&&!isUrl){try{robotsTxt=await readFile(join(target,'robots.txt'),'utf8');}catch{}}
+    parts.push(analyzeAiBots(parsed.entries,{robotsTxt,base:base||'https://example.com'}));
+  }
+  if(args.includes('--citability')){
+    if(isUrl||crawl){console.error('--citability needs a local site folder. For a live site, save its HTML or run intel citability on the build output.');process.exit(2);}
+    const {dir:siteDir,pages:cpages}=await loadPages(target,{base});
+    const htmlByUrl={};
+    for(const pg of cpages)htmlByUrl[pg.url]=await readFile(pg.file,'utf8');
+    let robotsTxt=null,llmsTxt=null;
+    try{robotsTxt=await readFile(join(siteDir,'robots.txt'),'utf8');}catch{}
+    try{llmsTxt=await readFile(join(siteDir,'llms.txt'),'utf8');}catch{}
+    parts.push(analyzeCitability(cpages,{htmlByUrl,robotsTxt,llmsTxt}));
+  }
+  if(args.includes('--cwv')){
+    const cwvTarget=isUrl?target:renderTarget;
+    const measured=await measureCwvChrome(cwvTarget,{chromePath:flagVal('--chrome')});
+    let assets=measured.available?analyzeAssets({html:measured.html,resources:measured.resources,pageUrl:cwvTarget}):null;
+    let psi=null;
+    if(args.includes('--psi')){
+      if(!isUrl){console.error('--psi needs a public https URL target');process.exit(2);}
+      try{psi=await fetchPsi(target,{apiKey:process.env.MENDSERP_PSI_KEY||process.env.PAGESPEED_API_KEY,strategy:flagVal('--psi-strategy')||'mobile'});}
+      catch(e){console.error(`cwv: ${e.message}`);process.exit(2);}
+    }
+    parts.push(buildCwvResult({url:cwvTarget,lab:measured.available?measured.lab:null,assets,psi,chromeError:measured.available?null:(measured.error||'no Chrome')}));
+  }
+  if(parts.length){
+    result.logsAi=combineIntel(parts);
+    result.logsAi.kind='logs-ai';result.logsAi.title='Logs + AI (v1.2)';
+  }
+}
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):''));
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):''));
 if(htmlOut){
   let html=renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
+  if(result.logsAi)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.logsAi,target)}</div></main>`);
   if(result.renderDiff)html=html.replace('</main>',`<div class="card">${renderDiffHtml(result.renderDiff,escapeHtml)}</div></main>`);
   await writeFile(htmlOut,html);
 }
@@ -127,6 +172,7 @@ let report=null;
 if(out||(!ci&&!args.includes('--json'))){
   report=renderReport(result,target,flagVal('--lang')||'en');
   if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
+  if(result.logsAi)report+=`\n${renderIntelMarkdown(result.logsAi,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
   if(out)await writeFile(out,report);
 }

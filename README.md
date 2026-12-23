@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.1.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.1.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.2.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.2.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -125,6 +125,16 @@ node scripts/audit.mjs ./my-site --base https://example.com --ci --fail-under 80
 node scripts/benchmark.mjs --proof                        # golden Next/Astro/WP/SPA/ecommerce/local, stability + false positives
 # mendserp.config.json next to your site: ignore globs, suppressions with reasons, weights, custom checks
 
+# Logs + AI (v1.2): local log analysis, AI citability/bots, CWV lab, extraction, monitoring
+node scripts/intel.mjs logs access.log --sitemap sitemap.xml --robots robots.txt  # Apache/Nginx/Cloudflare/Vercel, local only
+node scripts/intel.mjs ai-bots access.log --robots robots.txt                     # AI search/training/user x robots verdict
+node scripts/intel.mjs citability ./my-site --base https://example.com            # per-page score + exact fixes
+node scripts/intel.mjs cwv https://example.com                                    # own Chrome lab LCP/CLS/TBT + assets
+MENDSERP_PSI_KEY=your-key node scripts/intel.mjs cwv https://example.com --psi    # + CrUX FIELD data (your key, BYOK)
+node scripts/intel.mjs extract ./my-site --rule heading=css:h1 --csv out.csv      # CSS/regex extraction
+node scripts/intel.mjs monitor-plan https://example.com --write                   # local cron + CI alert plan
+node scripts/audit.mjs ./my-site --base https://example.com --logs access.log --citability --cwv
+
 # Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
 python3 python/mendserp.py https://example.com
 python3 python/mendserp.py ./my-site --json
@@ -203,6 +213,11 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | MCP server (v1.1) | Model Context Protocol over stdio for any MCP client (Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini): tools `audit`, `fix-plan` (dry-run only), `drift`, `crawl`, `intel`. See [docs/MCP.md](docs/MCP.md) |
 | npm / npx (v1.1) | `npx mendserp audit ./dist` — bin entry with audit shorthand, zero dependencies (package publish is an owner step; the clone route works today) |
 | Project config (v1.1) | `mendserp.config.json`: ignore globs, suppressions with written reasons (shown, never hidden), weight overrides, custom checks. See [docs/CONFIG.md](docs/CONFIG.md) |
+| Log analyser (v1.2) | `intel logs access.log --sitemap sitemap.xml --robots robots.txt`: Apache/Nginx combined, Cloudflare Logpush + Vercel JSON, Google/Bing/AI bots, crawl waste (404/5xx/redirect/asset/junk-param), orphan + uncrawled vs sitemap/crawl, UA-spoof warnings. **Local only — logs never leave your machine.** See [docs/LOGS-AI.md](docs/LOGS-AI.md) |
+| AI citability + AI bots (v1.2) | `intel citability ./dist`: per-page 0-100 weighted score (direct answer, question headings, lists/tables, stats, citations, schema, author/date, chunkability) with the exact fix per gap — readiness, never a citation guarantee. `intel ai-bots access.log --robots robots.txt`: AI-search vs ai-user vs ai-training fetchers crossed with robots.txt allowed/blocked |
+| CWV lab + field (v1.2) | `intel cwv <url>`: Mendserp's own headless-Chrome lab (CDP, zero deps, nothing downloaded) — LCP/CLS/TBT + cache/compression/image asset fixes, honestly labelled LAB. `--psi` adds PageSpeed Insights **FIELD** (CrUX) data with **your** key (`MENDSERP_PSI_KEY`, BYOK; never stored/printed) |
+| Custom extraction (v1.2) | `intel extract ./dist --rule heading=css:h1 --rule prices='regex:/\$(\d+)/' --csv out.csv`: CSS-selector subset + regex rules → CSV/JSON, empty matches flagged |
+| Monitoring/alerts (v1.2) | `intel monitor-plan <url>` generates local-cron + GitHub Actions drift monitoring; `intel monitor baseline.json current.json --send --ci` generates webhook/Telegram/email payloads (env placeholders, never secret values) and sends **only** when env is configured and drift alerts |
 | Proof suite (v1.1) | `node scripts/benchmark.mjs --proof`: frozen golden fixtures (Next/Astro/WordPress/SPA/ecommerce/local) audited repeatedly — score stability, exact failed-check sets, false-positive/negative count, pages/sec |
 | Performance | Crawl fetches level-by-level with a concurrency limit (default 4, `--concurrency`) and a per-host rate limit (default 100 ms, `--crawl-delay`; robots `Crawl-delay` honoured), folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/mendserp.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |

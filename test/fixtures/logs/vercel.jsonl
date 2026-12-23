@@ -1,0 +1,2 @@
+{"requestId":"req1","deploymentId":"dpl1","host":"example.com","path":"/guide","method":"GET","statusCode":200,"timestamp":1797998401000,"userAgent":"Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)","proxy":{"clientIp":"40.77.167.2","region":"sin1","cacheId":"hit"}}
+{"requestId":"req2","deploymentId":"dpl1","host":"example.com","path":"/missing","method":"GET","statusCode":404,"timestamp":1797998402000,"userAgent":"Mozilla/5.0 (compatible; CCBot/2.0; +https://commoncrawl.org/faq/)","proxy":{"clientIp":"3.237.1.1","region":"iad1"}}
