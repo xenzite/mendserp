@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — 2026-12-23
+
+- **Complete fix guide on every issue, every format:** a score alone is never the output. Every failed/suppressed check and every crawl, intel, depth, logs/AI, keyword, suite, roadmap, client-report, render-diff, plugin and deep-validation issue now carries **Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify** in Markdown, HTML, full JSON, clean/CI JSON, CSV, SARIF (rule help + result message + properties), PR comments (every grouped issue in collapsible details, not top fixes only), client HTML/Markdown job details, roadmap task CSV, drift reports and the Python edition.
+- New shared normalizer `scripts/lib/guide.mjs` (`enrichIssueGuide`, exported as `mendserp/guide`) guarantees `exactSolution`, `beginnerSteps`, `codeExample {language, code}` and `guide` while keeping legacy `solution`/`steps`/`proof.exactChange` aliases. Beginner steps start from the affected page/evidence, require a safe branch/staging/draft/backup, explain the exact change, then deploy/cache/live-check and Mendserp verification. Content/workflow findings get an explicit implementation template with `[bracketed placeholders]` — never invented facts, ratings, prices, reviews, volume or ranking promises.
+- Canonical guidance is explicitly per-page (generator/layout/CMS/framework route, e.g. Next.js `metadata.alternates.canonical`); grouped issues list all affected pages so one page's canonical is never copied to every page. Keyword per-page problems and raw robots/sitemap/schema validation findings are now full guide issues, not table cells or one-line messages. `analyzeAllSuite` exposes part issues at top level.
+- Version 1.6.0 across package.json, plugin.json, workflow/MCP, suite and the Python edition.
+
 ## 1.5.0 — 2026-12-23
 
 - **100-function master registry** (`docs/100-FUNCTIONS.md`, `intel functions`): 55 existing v1.4 functions count toward the 100, 45 new, no duplicates.

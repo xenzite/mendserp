@@ -32,7 +32,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 
 ## Checks in scope
 - **Mendserp audit checks:** `robots-txt`, `robots-crawlers`, `indexable`, `canonical`, `canonical-match`, `sitemap`, `https`, `broken-internal-links`, `hreflang`, `page-weight`, `render-blocking`.
-- **Crawl checks (`--crawl`):** `crawl-status`, `crawl-redirects` (chains/loops), `crawl-indexability` (robots/noindex/X-Robots-Tag contradictions), `crawl-canonical-chain`, `crawl-orphans`, `crawl-compression`, `sitemap-deep`, `robots-deep`, `schema-deep` — per-URL evidence table + Problem → Why → Solution → Steps → Verify. Robots is respected; the SSRF guard refuses private/metadata targets (`--allow-private` only for the user's own dev server).
+- **Crawl checks (`--crawl`):** `crawl-status`, `crawl-redirects` (chains/loops), `crawl-indexability` (robots/noindex/X-Robots-Tag contradictions), `crawl-canonical-chain`, `crawl-orphans`, `crawl-compression`, `sitemap-deep`, `robots-deep`, `schema-deep` — per-URL evidence table + Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify. Robots is respected; the SSRF guard refuses private/metadata targets (`--allow-private` only for the user's own dev server).
 - **Manual / external (the audit cannot see these — check or ask, and label
   them as manual in your report):** server logs, Search Console Coverage/Page indexing report, crawl budget on very large sites.
 

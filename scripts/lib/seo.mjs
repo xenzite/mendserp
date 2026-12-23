@@ -5,6 +5,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { applyConfigToChecks, isIgnored, scoreOf, scoredChecks } from './config.mjs';
 import { localizedSummary } from './i18n.mjs';
+import { enrichIssueGuide } from './guide.mjs';
 
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -375,11 +376,13 @@ export function solutionFor(check,ctx={}){
         `Count the characters (aim 50-160), then: ${verifyAudit}`);
     }
     case 'canonical': return S(`<link rel="canonical" href="${escAttr(pageUrl)}">`,'html',HEAD_STEPS);
-    case 'canonical-match': return S(`<!-- Replace the wrong canonical (${p.canonical||''}) with this page's own URL: -->\n<link rel="canonical" href="${escAttr(pageUrl)}">`,'html',
-      ['Open the page file and find the existing <link rel="canonical" ...> line.',
-       'Replace its href with the URL above (this page itself), unless this page is a deliberate duplicate of another page.',
+    case 'canonical-match': return S(`<!-- WRONG now: <link rel="canonical" href="${escAttr(p.canonical||'[current canonical]')}"> -->\n<!-- CORRECT for THIS page: -->\n<link rel="canonical" href="${escAttr(pageUrl)}">\n<!-- Pattern for every affected page: canonical = that page's OWN final URL. -->\n<!-- Next.js route metadata example: export const metadata = { alternates: { canonical: '${escAttr((()=>{try{return new URL(pageUrl).pathname}catch{return '/[this-page-path]'}})())}' } }; -->`,'html',
+      ['List every affected page from the report; do not copy one page canonical to all pages.',
+       'Find where canonical is generated: static HTML <head>, layout/template, CMS SEO field, or framework metadata. A root layout canonical inherited by every route is the usual cause.',
+       'Change the generator so each route/page outputs its own final absolute URL (Next.js: metadata.alternates.canonical per route; WordPress/Shopify: the SEO canonical field/template for that page; static HTML: edit each file).',
+       'Keep a different canonical only for a deliberate duplicate, and make sure that target is indexable, returns 200, and canonicals to itself.',
        'Save and deploy.'],
-      `View source and confirm the canonical equals ${pageUrl}. Then: ${verifyAudit}`);
+      `View source on several affected pages and confirm each canonical equals that page URL (for this page: ${pageUrl}). Then: ${verifyAudit}`);
     case 'viewport': return S('<meta name="viewport" content="width=device-width, initial-scale=1">','html',HEAD_STEPS,
       `Open the page on a phone (or shrink the browser) — it should fit the screen without zooming. Then: ${verifyAudit}`);
     case 'lang': return S(`<html lang="${escAttr(p.lang||'en')}">`,'html',
@@ -575,12 +578,13 @@ export function solutionFor(check,ctx={}){
 // every failed check. Passing checks are left untouched.
 export function attachSolutions(checks,ctx={}){
   for(const c of checks){
-    if(c.status!=='fail')continue;
+    if(c.status!=='fail'&&!(c.status==='suppressed'&&c.originalStatus==='fail'))continue;
     const help=FIX_HELP[c.id]||{};
     c.problem=`${c.id}: ${c.detail}`;
     c.why=c.why||help.why||'Fixing this helps search engines and AI assistants understand your page.';
     Object.assign(c,solutionFor(c,ctx));
     if((c.effort||help.effort)==='auto')c.command=fixCommand(ctx);
+    enrichIssueGuide(c,{page:ctx.url||ctx.target||c.page});
   }
   return checks;
 }
@@ -595,9 +599,7 @@ export function attachProof(checks,page){
     c.page=page;
     c.proof={page,check:c.id,status:c.status,severity:c.severity,weight:c.weight,
       observed:c.detail,evidence:c.evidence||`${page} — observed: ${c.detail}`,
-      recommendation:c.fix,exactChange:c.solution||c.fix,
-      why:c.why||(FIX_HELP[c.id]||{}).why||'',
-      verify:c.verify||'Re-run the audit; this check should read pass with the new observed value.'};
+      recommendation:c.fix,problem:c.problem||c.detail,why:c.why||(FIX_HELP[c.id]||{}).why||'',exactSolution:c.exactSolution||c.fix,exactChange:c.solution||c.fix,beginnerSteps:c.beginnerSteps||c.steps||[],steps:c.beginnerSteps||c.steps||[],codeExample:c.codeExample||null,verify:c.verify||'Re-run the audit; this check should read pass with the new observed value.'};
   }
   return checks;
 }
@@ -826,7 +828,7 @@ export function criticalSummary(pages,siteChecks=[]){
   const byId=new Map();
   const add=(c,page)=>{if(c.status!=='fail'||c.severity!=='critical')return;
     const cur=byId.get(c.id)||{...c,pages:0,affectedPages:[]};cur.pages++;
-    if(page&&cur.affectedPages.length<5)cur.affectedPages.push(page);byId.set(c.id,cur);};
+    if(page)cur.affectedPages.push(page);byId.set(c.id,cur);};
   for(const pg of pages)for(const c of pg.checks)add(c,pg.path);
   for(const c of siteChecks)add(c,null);
   return [...byId.values()];
@@ -884,7 +886,7 @@ export async function auditSite(dir,{base=null,cap=100,config=null}={}){
   const fixCounts=new Map();
   for(const pg of pages)for(const f of pg.topFixes){
     const cur=fixCounts.get(f.id)||{...f,pages:0,affectedPages:[]};cur.pages++;
-    if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
+    cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
   const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
@@ -917,23 +919,26 @@ function renderVisualSummary(result){
   return lines.join('\n')+'\n';
 }
 function solutionBlock(c,indent='   '){
-  if(!c.solution)return '';
-  const steps=(c.steps||[]).map((st,i)=>`${indent}${i+1}. ${st}`).join('\n');
+  if(!c.solution&&!c.exactSolution)return '';
+  enrichIssueGuide(c);
+  const steps=(c.beginnerSteps||[]).map((st,i)=>`${indent}${i+1}. ${st}`).join('\n');
   return `\n${indent}- **Problem:** ${c.problem||c.detail}`
-    +(c.evidence?`\n${indent}- **Evidence:** ${c.evidence}${c.affectedPages&&c.affectedPages.length?` (affected: ${c.affectedPages.join(', ')}${c.pages>c.affectedPages.length?', …':''})`:''}`:'')
-    +`\n${indent}- **Solution** — copy-paste this:\n\n\`\`\`${c.solutionLang||'text'}\n${c.solution}\n\`\`\``
-    +(steps?`\n${indent}- **Steps:**\n${steps}`:'')
+    +(c.evidence?`\n${indent}- **Evidence:** ${c.evidence}${c.affectedPages&&c.affectedPages.length?` (affected pages: ${c.affectedPages.join(', ')})`:''}`:'')
+    +`\n${indent}- **Why:** ${c.why}`
+    +`\n${indent}- **Exact Solution:** ${c.exactSolution}`
+    +`\n${indent}- **Code example:**\n\n\`\`\`${c.codeExample.language||'text'}\n${c.codeExample.code}\n\`\`\``
+    +(steps?`\n${indent}- **A-to-Z beginner steps:**\n${steps}`:'')
     +(c.command?`\n${indent}- **Or let Mendserp apply it** (dry-run first, approve, then --write):\n\n\`\`\`bash\n${c.command}\n\`\`\``:'')
     +(c.verify?`\n${indent}- **Verify:** ${c.verify}`:'');
 }
 function renderCritical(result){
   const crit=result.critical||[];
   if(!crit.length)return '';
-  return `## 🔴 Critical warnings — fix these first\n\n${crit.map(c=>`- **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''}: ${c.detail}\n  - **Evidence:** ${c.evidence||c.detail}`).join('\n')}\n\n_These can hide your pages from search entirely, whatever the score says._\n\n`;
+  return `## 🔴 Critical warnings — fix these first\n\n${crit.map(c=>`- **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''}: ${c.detail}${solutionBlock(c,'  ')}`).join('\n')}\n\n_These can hide your pages from search entirely, whatever the score says._\n\n`;
 }
 function renderFixes(result){
   if(!result.topFixes.length)return 'Nothing to fix. 🎉';
-  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - **Why:** ${c.why}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Mendserp can fix it)':'manual (needs your content)'}**${solutionBlock(c)}`).join('\n');
+  return result.topFixes.map((c,i)=>`${i+1}. **${c.id}**${c.pages&&c.pages>1?` (${c.pages} pages)`:''} — ${c.fix}\n   - Impact: **${c.impact}** · Effort: **${c.effort==='auto'?'auto (Mendserp can fix it)':'manual (needs your content)'}**${solutionBlock(c)}`).join('\n');
 }
 // Every failed check (not just the top 10), Problem -> Solution. Site reports
 // group repeats by check id and say how many pages are affected; the JSON
@@ -944,13 +949,13 @@ function renderProblemSolution(result){
     const byId=new Map();
     for(const pg of result.pages)for(const c of pg.checks)if(c.status==='fail'){
       const cur=byId.get(c.id)||{...c,pages:0,affectedPages:[]};cur.pages++;
-      if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);byId.set(c.id,cur);}
+      cur.affectedPages.push(pg.path);byId.set(c.id,cur);}
     for(const c of result.siteChecks)if(c.status==='fail'&&!byId.has(c.id))byId.set(c.id,{...c,pages:result.pageCount});
     failed=[...byId.values()].sort((a,b)=>b.weight-a.weight);
   }else failed=result.checks.filter(c=>c.status==='fail');
   if(!failed.length)return '';
-  const items=failed.map(c=>`### ❌ ${c.id}${c.pages&&c.pages>1?` (${c.pages} pages)`:''}\n\n- **Problem:** ${c.problem||c.detail}\n- **Why:** ${c.why||''}${solutionBlock(c,'').replace(/^\n- \*\*Problem:\*\*[^\n]*/,'')}`).join('\n\n');
-  return `## Problem → Solution (every failed check)\n\n${items}\n\n`;
+  const items=failed.map(c=>`### ❌ ${c.id}${c.pages&&c.pages>1?` (${c.pages} pages)`:''}${solutionBlock(c,'')}`).join('\n\n');
+  return `## Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify (every failed check)\n\n${items}\n\n`;
 }
 // Recommendation -> page -> observed -> exact change -> verify, for every
 // failed check instance. This is the audit trail behind the score.
@@ -958,8 +963,7 @@ export function proofTraces(result){
   const out=[];
   const add=(checks,page)=>{for(const c of checks||[])if(c.status==='fail')
     out.push(c.proof||{page:c.page||page,check:c.id,status:c.status,severity:c.severity,weight:c.weight,
-      observed:c.detail,evidence:c.evidence||'',recommendation:c.fix,exactChange:c.solution||c.fix,
-      why:c.why||'',verify:c.verify||'Re-run the audit.'});};
+      observed:c.detail,evidence:c.evidence||'',recommendation:c.fix,problem:c.problem||c.detail,why:c.why||'',exactSolution:c.exactSolution||c.fix,exactChange:c.solution||c.fix,beginnerSteps:c.beginnerSteps||c.steps||[],codeExample:c.codeExample||null,verify:c.verify||'Re-run the audit.'});};
   if(result.site){for(const pg of result.pages||[])add(pg.checks,pg.path);add(result.siteChecks,'(site-wide)');}
   else add(result.checks,result.target||'page');
   return out.sort((a,b)=>(b.weight||0)-(a.weight||0));
@@ -990,21 +994,21 @@ export function renderCrawlMarkdown(result){
   const c=result.crawl;if(!c)return '';
   const s=c.summary;
   const rows=c.urls.slice(0,100).map(u=>`| ${u.status??'—'} | ${u.depth} | ${u.inlinks} | ${u.indexable?'yes':'no'} | \`${mdCell(u.url)}\`${u.redirectChain?.length?` → ${u.redirectChain.length} redirect(s) → \`${mdCell(u.finalUrl)}\``:''}${u.xRobotsTag?` | X-Robots-Tag: ${mdCell(u.xRobotsTag)}`:''}`).join('\n');
-  const issues=c.issues.length?c.issues.map(i=>`### ${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${i.id} — \`${mdCell(i.url)}\`\n\n- **Problem:** ${i.problem}\n- **Evidence:** ${i.evidence}\n- **Why:** ${i.why}\n- **Solution** — copy-paste / do this:\n\n\`\`\`${i.solutionLang||'text'}\n${i.solution}\n\`\`\`\n- **Steps:**\n${(i.steps||[]).map((st,n)=>`  ${n+1}. ${st}`).join('\n')}\n- **Verify:** ${i.verify}`).join('\n\n')
+  const issues=c.issues.length?c.issues.map(i=>{enrichIssueGuide(i);return `### ${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${i.id} — \`${mdCell(i.url)}\`\n\n- **Problem:** ${i.problem}\n- **Evidence:** ${i.evidence}\n- **Why:** ${i.why}\n- **Exact Solution:** ${i.exactSolution}\n- **Code example:**\n\n\`\`\`${i.solutionLang||'text'}\n${i.solution}\n\`\`\`\n- **A-to-Z beginner steps:**\n${(i.beginnerSteps||i.steps||[]).map((st,n)=>`  ${n+1}. ${st}`).join('\n')}\n- **Verify:** ${i.verify}`;}).join('\n\n')
     :'No crawl issues found. 🎉';
-  return `## Crawl — link-following BFS (sitemap seed + internal links)\n\n\`\`\`text\nCrawl health   ${progressBar(c.health)}\nIndexable      ${progressBar(s.crawled?Math.round(s.indexable/s.crawled*100):null)}\n\`\`\`\n\nCrawled **${s.crawled}** URL(s) (max ${c.options.maxPages}, depth <= ${c.options.maxDepth}, concurrency ${c.options.concurrency}, ${c.options.delayMs} ms/host rate limit, robots ${c.options.respectRobots?'respected':'IGNORED by --ignore-robots'}): ${s.ok} returned 200, ${s.errors} error(s), ${s.redirects} redirecting, ${s.indexable} indexable, ${s.orphans} orphan(s), ${s.deep} deep (4+ clicks), ${s.blocked} blocked by SSRF guard/robots. Sitemap seeds: ${s.sitemapUrls} URL(s) from ${s.sitemaps} sitemap file(s). External links seen (not fetched): ${s.externalLinks}. ${s.truncated?'Crawl hit --max-pages; raise it to see the rest.':''}\n\n| Status | Depth | Inlinks | Indexable | URL |\n|---|---|---|---|---|\n${rows}\n${c.urls.length>100?`\n_Showing 100 of ${c.urls.length} crawled URLs; JSON/CSV contain every one._\n`:''}\n### Crawl issues — Problem → Why → Solution → Steps → Verify\n\n${issues}\n\n`;
+  return `## Crawl — link-following BFS (sitemap seed + internal links)\n\n\`\`\`text\nCrawl health   ${progressBar(c.health)}\nIndexable      ${progressBar(s.crawled?Math.round(s.indexable/s.crawled*100):null)}\n\`\`\`\n\nCrawled **${s.crawled}** URL(s) (max ${c.options.maxPages}, depth <= ${c.options.maxDepth}, concurrency ${c.options.concurrency}, ${c.options.delayMs} ms/host rate limit, robots ${c.options.respectRobots?'respected':'IGNORED by --ignore-robots'}): ${s.ok} returned 200, ${s.errors} error(s), ${s.redirects} redirecting, ${s.indexable} indexable, ${s.orphans} orphan(s), ${s.deep} deep (4+ clicks), ${s.blocked} blocked by SSRF guard/robots. Sitemap seeds: ${s.sitemapUrls} URL(s) from ${s.sitemaps} sitemap file(s). External links seen (not fetched): ${s.externalLinks}. ${s.truncated?'Crawl hit --max-pages; raise it to see the rest.':''}\n\n| Status | Depth | Inlinks | Indexable | URL |\n|---|---|---|---|---|\n${rows}\n${c.urls.length>100?`\n_Showing 100 of ${c.urls.length} crawled URLs; JSON/CSV contain every one._\n`:''}\n### Crawl issues — Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify\n\n${issues}\n\n`;
 }
 export function renderCrawlHtml(result){
   const c=result.crawl;if(!c)return '';
   const s=c.summary;
   const rows=c.urls.slice(0,100).map(u=>`<tr><td>${u.status??'—'}</td><td>${u.depth}</td><td>${u.inlinks}</td><td>${u.indexable?'yes':'no'}</td><td><code>${escapeHtml(u.url)}</code>${u.redirectChain?.length?`<br><span class="muted">${u.redirectChain.length} redirect(s) → <code>${escapeHtml(u.finalUrl)}</code></span>`:''}${u.xRobotsTag?`<br><span class="muted">X-Robots-Tag: ${escapeHtml(u.xRobotsTag)}</span>`:''}</td></tr>`).join('');
-  const issues=c.issues.length?c.issues.map(i=>`<h3>${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${escapeHtml(i.id)} — <code>${escapeHtml(i.url)}</code></h3><p><strong>Problem:</strong> ${escapeHtml(i.problem)}<br><span class="muted">Evidence: ${escapeHtml(i.evidence)}</span><br><span class="muted">Why: ${escapeHtml(i.why)}</span></p><strong>Solution</strong> — copy-paste / do this:<pre><code>${escapeHtml(i.solution)}</code></pre><strong>Steps:</strong><ol>${(i.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol><p><strong>Verify:</strong> ${escapeHtml(i.verify)}</p>`).join('')
+  const issues=c.issues.length?c.issues.map(i=>{enrichIssueGuide(i);return `<h3>${i.severity==='critical'?'🔴':i.severity==='high'?'🟠':'🟡'} ${escapeHtml(i.id)} — <code>${escapeHtml(i.url)}</code></h3><p><strong>Problem:</strong> ${escapeHtml(i.problem)}<br><span class="muted">Evidence: ${escapeHtml(i.evidence)}</span><br><span class="muted">Why: ${escapeHtml(i.why)}</span></p><strong>Exact Solution:</strong> ${escapeHtml(i.exactSolution||i.solution)}<br><strong>Code example:</strong><pre><code>${escapeHtml(i.codeExample?.code||i.solution)}</code></pre><strong>A-to-Z beginner steps:</strong><ol>${(i.beginnerSteps||i.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol><p><strong>Verify:</strong> ${escapeHtml(i.verify)}</p>`;}).join('')
     :'<p>No crawl issues found. 🎉</p>';
   return `<h2>Crawl — link-following BFS (sitemap seed + internal links)</h2>
 <p>Crawl health: <strong>${c.health}%</strong> · Crawled <strong>${s.crawled}</strong> URL(s): ${s.ok} returned 200, ${s.errors} error(s), ${s.redirects} redirecting, ${s.indexable} indexable, ${s.orphans} orphan(s), ${s.deep} deep (4+ clicks), ${s.blocked} blocked. Sitemap seeds: ${s.sitemapUrls} URL(s) from ${s.sitemaps} sitemap file(s). External links seen (not fetched): ${s.externalLinks}.${s.truncated?' Crawl hit --max-pages; raise it to see the rest.':''}</p>
 <table><thead><tr><th>Status</th><th>Depth</th><th>Inlinks</th><th>Indexable</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table>
 ${c.urls.length>100?`<p class="muted">Showing 100 of ${c.urls.length} crawled URLs; JSON/CSV contain every one.</p>`:''}
-<h3>Crawl issues — Problem → Why → Solution → Steps → Verify</h3>${issues}`;
+<h3>Crawl issues — Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify</h3>${issues}`;
 }
 
 // v1.1 config transparency: suppressed findings and ignored pages are
@@ -1040,13 +1044,13 @@ export function renderHtmlReport(result,target){
   const barColor=v=>v==null?'#9ca3af':v>=80?'#16a34a':v>=50?'#d97706':'#dc2626';
   const barHtml=v=>`<div class="bar" role="img" aria-label="${v==null?'no score':v+' percent'}"><div class="bar-fill" style="width:${v==null?0:v}%;background:${barColor(v)}"></div></div>`;
   const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':c.status==='suppressed'?'⏸':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}${c.status==='suppressed'?` <span class="muted">(suppressed: ${escapeHtml(c.suppressedReason||'')})</span>`:''}</td></tr>`).join('');
-  const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Mendserp apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
-  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Mendserp can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
+  const solutionHtml=c=>{enrichIssueGuide(c);return `<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected pages: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Why:</strong> ${escapeHtml(c.why)}<br><strong>Exact Solution:</strong> ${escapeHtml(c.exactSolution)}<br><strong>Code example:</strong><pre><code>${escapeHtml(c.codeExample.code)}</code></pre><strong>A-to-Z beginner steps:</strong><ol>${c.beginnerSteps.map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Mendserp apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`;};
+  const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Mendserp can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
   const failedById=new Map();
   const collect=(checks,pages)=>{for(const c of checks)if(c.status==='fail'){const cur=failedById.get(c.id)||{...c,pages:0};cur.pages+=pages;failedById.set(c.id,cur);}};
   if(result.site){for(const pg of result.pages)collect(pg.checks,1);collect(result.siteChecks.filter(c=>!failedById.has(c.id)),result.pageCount);}
   else collect(result.checks,1);
-  const problemSolution=failedById.size?`<h2>Problem → Solution (every failed check)</h2>${[...failedById.values()].sort((a,b)=>b.weight-a.weight).map(c=>`<h3>✗ ${escapeHtml(c.id)}${c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''}</h3><p><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}<br><span class="muted">Why: ${escapeHtml(c.why||'')}</span></p>${solutionHtml(c).replace(/^<br><strong>Problem:<\/strong>[^<]*/,'')}`).join('')}`:'';
+  const problemSolution=failedById.size?`<h2>Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify (every failed check)</h2>${[...failedById.values()].sort((a,b)=>b.weight-a.weight).map(c=>`<h3>✗ ${escapeHtml(c.id)}${c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''}</h3><p>${solutionHtml(c).replace(/^<br>/,'')}</p>`).join('')}`:'';
   const traces=proofTraces(result);
   const proofHtml=`<h2>Proof trace — recommendation → page → observed → exact change</h2><p class="muted">Do not trust the score; trace it. Each row is one failed check on one specific page and what was observed there. Full exact change, why, steps and verify are under Problem → Solution; JSON carries <code>proof</code> on every check, and drift compares before/after observed values per page.</p>${traces.length?`<table><thead><tr><th>Page</th><th>Check</th><th>Observed</th><th>Recommendation</th></tr></thead><tbody>${traces.slice(0,50).map(t=>`<tr><td><code>${escapeHtml(t.page)}</code></td><td><code>${escapeHtml(t.check)}</code></td><td>${escapeHtml(t.observed)}</td><td>${escapeHtml(t.recommendation)}</td></tr>`).join('')}</tbody></table>${traces.length>50?`<p class="muted">Showing 50 of ${traces.length} traces; JSON contains every one.</p>`:''}`:'<p>No failed checks — nothing to trace.</p>'}`;
   const steps=result.topFixes.length?nextSteps(result).map(s=>`<li>${escapeHtml(s.replace(/^\d+\. /,'').replace(/\*\*/g,''))}</li>`).join(''):'<li>Nothing urgent — re-run Mendserp after your next content change.</li>';
@@ -1082,7 +1086,7 @@ footer{color:#6b7280;font-size:14px}.bar{background:#e5e7eb;border-radius:999px;
 </style></head><body><main>
 <div class="card hero"><div class="score"><div>${result.score}<small>/ 100</small></div></div>
 <div style="flex:1;min-width:240px"><h1>Mendserp SEO report</h1><p class="muted">Target: <code>${escapeHtml(target)}</code>${result.site?`<br>Site score across ${result.pageCount} page${result.pageCount===1?'':'s'}`:''}</p>${barHtml(result.score)}<p class="muted">Overall score: <strong>${result.score}%</strong></p></div></div>
-${(result.critical&&result.critical.length)?`<div class="card" style="border-color:#dc2626"><h2 style="color:#dc2626;margin-top:0">🔴 Critical warnings — fix these first</h2><ul>${result.critical.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages>1?` (${c.pages} pages)`:''}: ${escapeHtml(c.detail)}<br><span class="muted">Evidence: ${escapeHtml(c.evidence||c.detail)}</span></li>`).join('')}</ul><p class="muted">These can hide your pages from search entirely, whatever the score says.</p></div>`:''}
+${(result.critical&&result.critical.length)?`<div class="card" style="border-color:#dc2626"><h2 style="color:#dc2626;margin-top:0">🔴 Critical warnings — fix these first</h2><ul>${result.critical.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages>1?` (${c.pages} pages)`:''}: ${escapeHtml(c.detail)}${solutionHtml(c)}</li>`).join('')}</ul><p class="muted">These can hide your pages from search entirely, whatever the score says.</p></div>`:''}
 <div class="card">${body}${renderCrawlHtml(result)}
 <h2>Ranking readiness</h2>
 <table><thead><tr><th>Area</th><th>Score</th><th style="width:45%"></th></tr></thead><tbody>${Object.entries(result.readiness||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td><strong>${v==null?'—':v+'%'}</strong></td><td>${barHtml(v)}</td></tr>`).join('')}</tbody></table>
@@ -1148,7 +1152,7 @@ export async function auditRemoteSite(baseUrl,{cap=100,concurrency=8,fetchImpl=g
   const fixCounts=new Map();
   for(const pg of pages)for(const f of pg.topFixes){
     const cur=fixCounts.get(f.id)||{...f,pages:0,affectedPages:[]};cur.pages++;
-    if(cur.affectedPages.length<5)cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
+    cur.affectedPages.push(pg.path);fixCounts.set(f.id,cur);}
   const siteFailIds=new Set(siteChecks.filter(c=>c.status==='fail').map(c=>c.id));
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
@@ -1183,17 +1187,26 @@ export {basename};
 // CSV report (opens in Excel/Sheets): one row per check instance.
 const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
 export function renderCsvReport(result,target){
-  const rows=[['target','page','score','check','status','severity','detail','evidence','problem','why','impact','effort','solution','verify','proof_page','proof_observed','proof_exact_change']];
-  const push=(page,score,checks)=>{for(const c of checks)rows.push([target,page,score,c.id,c.status,c.severity||'',c.detail,c.evidence||'',c.problem||'',c.why||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'',c.proof?.page||page,c.proof?.observed||c.detail,c.proof?.exactChange||c.solution||c.fix]);};
-  if(result.site){for(const p of result.pages)push(p.path,p.score,p.checks);push('(site-wide)',result.score,result.siteChecks);}
+  const rows=[['target','page','score','check','status','severity','detail','evidence','problem','why','exact_solution','beginner_steps','code_example','code_language','impact','effort','solution','verify','proof_page','proof_observed','proof_exact_change']];
+  const numbered=steps=>(steps||[]).map((s,i)=>`${i+1}. ${s}`).join('\n');
+  const pushIssue=(page,score,c,section='audit')=>{
+    if(c.status==='fail'||(c.status==='suppressed'&&c.originalStatus==='fail')||c.problem)enrichIssueGuide(c,{page});
+    rows.push([target,page,score,c.id,c.status||'fail',c.severity||'',c.detail||c.problem||'',c.evidence||'',c.problem||'',c.why||'',c.exactSolution||'',numbered(c.beginnerSteps||c.steps),c.codeExample?.code||c.solution||'',c.codeExample?.language||c.solutionLang||'',c.impact||'',c.effort||'',c.solution||'',c.verify||'',c.proof?.page||page,c.proof?.observed||c.detail||c.evidence||'',c.proof?.exactChange||c.solution||c.fix||'']);
+  };
+  const push=(page,score,checks)=>{for(const c of checks)pushIssue(page,score,c);};
+  if(result.site){for(const pg of result.pages)push(pg.path,pg.score,pg.checks);push('(site-wide)',result.score,result.siteChecks);}
   else push('',result.score,result.checks);
   if(result.crawl){
     for(const u of result.crawl.urls)rows.push([target,u.url,'','crawl-url',u.indexable?'pass':'fail','',
       `status ${u.status??'blocked/error'} depth ${u.depth} inlinks ${u.inlinks} indexable ${u.indexable?'yes':'no'}${u.redirectChain?.length?` redirects ${u.redirectChain.length} -> ${u.finalUrl}`:''}${u.xRobotsTag?` X-Robots-Tag: ${u.xRobotsTag}`:''}${u.contentEncoding?` encoding ${u.contentEncoding}`:' no compression'} bytes ${u.bytes}`,
-      u.evidence||'', '', '', '', '', '', '', u.url, `status ${u.status??'—'}`, '']);
-    for(const i of result.crawl.issues)rows.push([target,i.url,'',i.id,'fail',i.severity,i.problem,i.evidence,
-      i.problem,i.why,'',i.effort||'manual',i.solution,i.verify,i.proof?.page||i.url,i.proof?.observed||i.evidence,i.proof?.exactChange||i.solution]);
+      u.evidence||'', '', '', '', '', '', '', '', '', '', '', u.url, `status ${u.status??'—'}`, '']);
+    for(const i of result.crawl.issues)pushIssue(i.url,'',i,'crawl');
   }
+  for(const key of ['intel','logsAi','depth','keywords','suite']){
+    const section=result[key];
+    for(const i of section?.issues||[])pushIssue(i.page||i.url||key,'',i,key);
+  }
+  if(result.renderDiff?.issue)pushIssue(result.renderDiff.url||target,'',result.renderDiff.issue,'render');
   return rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
 }
 
@@ -1210,8 +1223,7 @@ export function compareReports(before,after){
       const pg=c.proof?.page||c.page||page||'page';
       map.set(`${pg}\u0000${c.id}`,{page:pg,check:c.id,status:c.status,weight:c.weight||0,
         observed:c.proof?.observed||c.detail||'',evidence:c.evidence||c.proof?.evidence||'',
-        recommendation:c.proof?.recommendation||c.fix||'',exactChange:c.proof?.exactChange||c.solution||c.fix||'',
-        verify:c.proof?.verify||c.verify||''});}};
+        recommendation:c.proof?.recommendation||c.fix||'',problem:c.problem||c.proof?.problem||c.detail||'',why:c.why||c.proof?.why||'',exactSolution:c.exactSolution||c.proof?.exactSolution||c.fix||'',exactChange:c.proof?.exactChange||c.solution||c.fix||'',beginnerSteps:c.beginnerSteps||c.proof?.beginnerSteps||c.steps||[],codeExample:c.codeExample||c.proof?.codeExample||null,verify:c.proof?.verify||c.verify||''});}};
     if(r.site){for(const p of r.pages||[])add(p.checks,p.path);add(r.siteChecks,'(site-wide)');}
     else add(r.checks,r.target||'page');
     return map;};
@@ -1229,7 +1241,7 @@ export function compareReports(before,after){
     transitions.push({page:(y||x).page,check:(y||x).check,kind,weight:(y||x).weight,
       before:x?{status:x.status,observed:x.observed,evidence:x.evidence}:null,
       after:y?{status:y.status,observed:y.observed,evidence:y.evidence}:null,
-      recommendation:(x||y).recommendation,exactChange:(x||y).exactChange,verify:(y||x).verify});
+      recommendation:(x||y).recommendation,problem:(y||x).problem,why:(y||x).why,exactSolution:(y||x).exactSolution,exactChange:(x||y).exactChange,beginnerSteps:(y||x).beginnerSteps,codeExample:(y||x).codeExample,verify:(y||x).verify});
   }
   transitions.sort((p,q)=>(q.weight-p.weight)||p.page.localeCompare(q.page)||p.check.localeCompare(q.check));
   const ids=kind=>[...new Set(transitions.filter(t=>t.kind===kind).map(t=>t.check))];
@@ -1247,7 +1259,7 @@ export function compareReports(before,after){
 }
 export function renderDrift(d){
   const arrow=d.delta>0?'▲ improved':d.delta<0?'▼ regressed':'■ unchanged';
-  const line=t=>`- **${t.check}** on \`${t.page}\`\n  - Before: ${t.before?`${t.before.status} — observed: ${t.before.observed}`:'(not in baseline)'}\n  - After: ${t.after?`${t.after.status} — observed: ${t.after.observed}`:'(not in current)'}\n  - Exact change recommended: ${String(t.exactChange||t.recommendation||'').split('\n')[0]}`;
+  const line=t=>`- **${t.check}** on \`${t.page}\`\n  - Before: ${t.before?`${t.before.status} — observed: ${t.before.observed}`:'(not in baseline)'}\n  - After: ${t.after?`${t.after.status} — observed: ${t.after.observed}`:'(not in current)'}\n  - **Problem:** ${t.problem||t.check}\n  - **Why:** ${t.why||''}\n  - **Exact Solution:** ${t.exactSolution||t.exactChange||t.recommendation||''}\n  - **Code example:**\n\n\`\`\`${t.codeExample?.language||'text'}\n${t.codeExample?.code||t.exactChange||''}\n\`\`\`\n  - **A-to-Z beginner steps:**\n${(t.beginnerSteps||[]).map((s,i)=>`    ${i+1}. ${s}`).join('\n')}\n  - **Verify:** ${t.verify||''}`;
   const section=(title,list,empty)=>`## ${title} (${list.length})\n${list.map(line).join('\n')||empty}\n`;
   const fixed=d.fixedDetails||[],regressed=d.regressedDetails||[],still=d.stillFailingDetails||[];
   return `# Mendserp drift report — proof of what changed\n\n\`\`\`text\nBefore  ${progressBar(d.scoreBefore)}\nAfter   ${progressBar(d.scoreAfter)}\n\`\`\`\n\nScore ${d.scoreBefore} → ${d.scoreAfter} (${d.delta>=0?'+':''}${d.delta}) ${arrow}\n\nWhy the score moved: checks worth ${d.attribution?.fixedWeight??0} weight flipped fail → pass, checks worth ${d.attribution?.regressedWeight??0} flipped pass → fail. Each flip below names its page and before/after observed values, so you can trace the improvement to a specific change instead of trusting the number. This proves the checklist state changed — it does not prove ranking or traffic causation.\n\n${section('Fixed — fail → pass, with proof',fixed,'- none')}\n${section('New problems — pass → fail, with proof',regressed,'- none')}\n${section('Still failing',still,'- none')}`;
@@ -1260,10 +1272,14 @@ export function renderDrift(d){
 // still carries score/pages/checks/siteChecks in the shape compareReports
 // reads, so a clean report can itself be saved as the next baseline.
 // evaluateGate decides pass/fail; the CLI maps a failed gate to exit 1.
-const cleanCheck=(c,page)=>({id:c.id,status:c.status,severity:c.severity||null,weight:c.weight,...(c.status==='suppressed'?{originalStatus:c.originalStatus,suppressedReason:c.suppressedReason}:{}),...(c.custom?{custom:true}:{}),
+const cleanCheck=(c,page)=>{
+  if(c.status==='fail'||(c.status==='suppressed'&&c.originalStatus==='fail'))enrichIssueGuide(c,{page});
+  return {id:c.id,status:c.status,severity:c.severity||null,weight:c.weight,...(c.status==='suppressed'?{originalStatus:c.originalStatus,suppressedReason:c.suppressedReason}:{}),...(c.custom?{custom:true}:{}),
   page:c.proof?.page||page||null,detail:c.detail,evidence:c.evidence||null,
-  proof:c.proof?{page:c.proof.page,observed:c.proof.observed,recommendation:c.proof.recommendation,
-    exactChange:c.proof.exactChange,verify:c.proof.verify}:null});
+  ...(c.problem?{problem:c.problem,why:c.why,exactSolution:c.exactSolution,beginnerSteps:c.beginnerSteps,steps:c.beginnerSteps,codeExample:c.codeExample,solution:c.solution,solutionLang:c.solutionLang,verify:c.verify,guide:c.guide}:{}),
+  proof:c.proof?{page:c.proof.page,observed:c.proof.observed,recommendation:c.proof.recommendation,problem:c.proof.problem||c.problem||null,why:c.proof.why||c.why||null,exactSolution:c.proof.exactSolution||c.exactSolution||null,exactChange:c.proof.exactChange,beginnerSteps:c.proof.beginnerSteps||c.beginnerSteps||[],codeExample:c.proof.codeExample||c.codeExample||null,verify:c.proof.verify}:null};
+};
+const cleanIssue=(i,section)=>{enrichIssueGuide(i);return {section,id:i.id,severity:i.severity||null,page:i.page||i.url||null,problem:i.problem,evidence:i.evidence||null,why:i.why,exactSolution:i.exactSolution,beginnerSteps:i.beginnerSteps,steps:i.beginnerSteps,codeExample:i.codeExample,solution:i.solution,solutionLang:i.solutionLang,verify:i.verify,guide:i.guide,proof:i.proof};};
 export function cleanJsonReport(result,target,gate=null){
   const pages=result.site?(result.pages||[]).map(p=>({path:p.path,url:p.url||null,score:p.score,
     checks:(p.checks||[]).map(c=>cleanCheck(c,p.path))})):[];
@@ -1281,6 +1297,14 @@ export function cleanJsonReport(result,target,gate=null){
       urls:result.crawl.urls,issues:result.crawl.issues,
       sitemap:result.crawl.sitemap,robots:result.crawl.robots}}:{}),
     checks,
+    issues:[
+      ...all.filter(c=>c.status==='fail'||(c.status==='suppressed'&&c.originalStatus==='fail')).map(c=>cleanIssue({...c,page:c.page},'audit')),
+      ...(result.crawl?.issues||[]).map(i=>cleanIssue(i,'crawl')),
+      ...['intel','logsAi','depth','keywords','suite'].flatMap(key=>(result[key]?.issues||[]).map(i=>cleanIssue(i,key))),
+      ...(result.renderDiff?.issue?[cleanIssue(result.renderDiff.issue,'render')]:[]),
+    ],
+    sections:Object.fromEntries(['intel','logsAi','depth','keywords','suite'].filter(k=>result[k]).map(k=>[k,{kind:result[k].kind,title:result[k].title,health:result[k].health,summary:result[k].summary,issues:(result[k].issues||[]).map(i=>cleanIssue(i,k))}])),
+    topFixes:(result.topFixes||[]).map(c=>cleanIssue(c,'audit')),
     ...(gate?{gate}:{})};
 }
 export function evaluateGate(result,target,{failUnder=null,baseline=null,failOnCritical=false}={}){

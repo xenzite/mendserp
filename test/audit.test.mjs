@@ -264,12 +264,12 @@ test('v0.5: every failed check has Problem -> Solution code, steps, verify',asyn
   assert.match(byId('llms-txt').solution,/# Demo Bakery/);
   assert.match(byId('canonical').command,/fix\.mjs mysite --base https:\/\/example\.com/);
   const md=renderReport(r,'multi');
-  assert.match(md,/## Problem → Solution \(every failed check\)/);
+  assert.match(md,/## Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify \(every failed check\)/);
   assert.match(md,/\*\*Problem:\*\*/); assert.match(md,/\*\*Why:\*\*/);
-  assert.match(md,/\*\*Solution\*\* — copy-paste this:/); assert.match(md,/\*\*Steps:\*\*/);
+  assert.match(md,/\*\*Exact Solution:\*\*/); assert.match(md,/\*\*Code example:\*\*/); assert.match(md,/\*\*A-to-Z beginner steps:\*\*/);
   assert.match(md,/\*\*Verify:\*\*/); assert.match(md,/```html/);
   const html=renderHtmlReport(r,'multi');
-  assert.match(html,/Problem → Solution \(every failed check\)/);
+  assert.match(html,/Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify \(every failed check\)/);
   assert.match(html,/<pre><code>/); assert.match(html,/<strong>Verify:<\/strong>/);
 });
 

@@ -55,7 +55,7 @@ Existing v1.4 functions count toward the 100 (55). Suite v1.5 adds 45. No duplic
 | 49 | Broken internal links | Technical | existing | `audit` |
 | 50 | JS-shell detection | Technical | existing | `audit` |
 | 51 | Per-engine readiness | Reporting | existing | `audit` |
-| 52 | Problem→Why→Solution→Steps→Verify | Fix | existing | `all reports` |
+| 52 | Problem→Why→Exact Solution→A-to-Z beginner steps→Code example→Verify | Fix | existing | `all reports` |
 | 53 | MD/HTML/CSV/JSON reports | Reporting | existing | `all commands` |
 | 54 | SSRF guard + polite crawl | Trust | existing | `crawl` |
 | 55 | Suppressions + weight overrides | Workflow | existing | `config` |

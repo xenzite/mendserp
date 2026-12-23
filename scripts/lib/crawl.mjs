@@ -21,13 +21,23 @@
 //      (malformed lines, relative Sitemap, per-crawler blocks) and schema
 //      (required fields per @type, deprecated types, rich-result
 //      eligibility — eligibility is not a guarantee of a rich result).
-// Every issue is Problem -> Why -> Solution -> Steps -> Verify with proof
+// Every issue is Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify with proof
 // (page, observed, exact change), same contract as the core audit.
 import { auditHtml, parseHtml, safeFetch, makeRateLimiter, blockedCrawlers,
   SEARCH_CRAWLERS, AI_CRAWLERS, attachSolutions, attachProof, enrichFix,
   rankingReadiness, engineReadiness, criticalSummary, CRITICAL_SCORE_CAP,
   decode } from './seo.mjs';
 import { applyConfigToChecks, isIgnored, scoreOf } from './config.mjs';
+import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
+
+function enrichRawIssues(issues, prefix, page, why, solution, steps, verify) {
+  return enrichIssueGuides((issues || []).map((i, n) => ({
+    ...i, id: i.id || `${prefix}-${n + 1}`, page: i.url || page,
+    problem: i.problem || i.message, evidence: i.evidence || i.message,
+    why: i.why || why, solution: i.solution || solution,
+    steps: i.steps || steps, verify: i.verify || verify,
+  })));
+}
 
 export const CRAWL_UA_TOKEN = 'mendserp';
 
@@ -54,7 +64,7 @@ export function parseRobots(txt) {
     if (agents.length) groups.push({ agents, rules, crawlDelay });
     agents = []; rules = []; crawlDelay = null; seenRule = false;
   };
-  if (txt == null) return { present: false, groups, sitemaps, issues: [{ severity: 'medium', message: 'robots.txt is missing (404 or unreachable)' }] };
+  if (txt == null) return { present: false, groups, sitemaps, issues: enrichRawIssues([{ severity: 'medium', message: 'robots.txt is missing (404 or unreachable)' }], 'robots-issue', 'robots.txt', 'robots.txt tells crawlers what they may index and where the sitemap lives.', 'User-agent: *\nAllow: /\n\nSitemap: https://[your-domain]/sitemap.xml', ['Create robots.txt in the site root.', 'Paste the example and replace [your-domain].', 'Deploy it.'], 'Open /robots.txt in a browser and re-run Mendserp.') };
   txt.split(/\r?\n/).forEach((rawLine, i) => {
     const line = rawLine.split('#')[0].trim();
     if (!line) return;
@@ -90,7 +100,7 @@ export function parseRobots(txt) {
   const blocked = blockedCrawlers(txt);
   if (blocked.search.length)
     issues.push({ severity: 'critical', message: `robots.txt fully blocks search crawler(s): ${blocked.search.join(', ')} (Disallow: /)` });
-  return { present: true, groups, sitemaps, issues, blockedSearch: blocked.search, blockedAi: blocked.ai };
+  return { present: true, groups, sitemaps, issues: enrichRawIssues(issues, 'robots-issue', 'robots.txt', 'Malformed or blocking robots rules are ignored or stop indexing.', 'User-agent: *\nAllow: /\n\nSitemap: https://[your-domain]/sitemap.xml', ['Open robots.txt.', 'Fix the exact line named in the evidence.', 'Remove Disallow: / for search crawlers unless hiding the site is deliberate.', 'Deploy.'], 'Open /robots.txt and re-run the crawl; robots-deep passes.'), blockedSearch: blocked.search, blockedAi: blocked.ai };
 }
 
 const ruleMatches = (rulePath, path) => {
@@ -122,7 +132,7 @@ export function robotsAllows(parsed, url, agent = CRAWL_UA_TOKEN) {
 // ---- sitemap: parse + deep validation -------------------------------------
 const CHANGEFREQ = new Set(['always', 'hourly', 'daily', 'weekly', 'monthly', 'yearly', 'never']);
 export function parseSitemap(xml) {
-  if (!xml) return { kind: null, entries: [], issues: [{ severity: 'medium', message: 'sitemap is empty or unreachable' }] };
+  if (!xml) return { kind: null, entries: [], issues: enrichRawIssues([{ severity: 'medium', message: 'sitemap is empty or unreachable' }], 'sitemap-issue', 'sitemap.xml', 'A sitemap helps search engines discover every important page.', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://[your-domain]/</loc></url>\n</urlset>', ['Generate sitemap.xml from your CMS/build.', 'List only canonical indexable 200 URLs.', 'Reference it in robots.txt and deploy.'], 'Open /sitemap.xml and re-run the crawl.') };
   const isIndex = /<sitemapindex[\s>]/i.test(xml);
   const isUrlset = /<urlset[\s>]/i.test(xml);
   const issues = [];
@@ -143,7 +153,7 @@ export function parseSitemap(xml) {
     issues.push({ severity: 'high', message: `sitemap ${isIndex ? 'index' : 'urlset'} contains no entries` });
   if (entries.length > 50000)
     issues.push({ severity: 'high', message: `sitemap has ${entries.length} entries — over the 50,000 URL limit per file; split it under a sitemap index` });
-  return { kind: isIndex ? 'index' : isUrlset ? 'urlset' : null, entries, issues };
+  return { kind: isIndex ? 'index' : isUrlset ? 'urlset' : null, entries, issues: enrichRawIssues(issues, 'sitemap-issue', 'sitemap.xml', 'Sitemap errors waste crawl budget and teach engines to distrust the file.', '<url><loc>https://[your-domain]/[canonical-page]</loc><lastmod>[YYYY-MM-DD]</lastmod></url>', ['Regenerate the sitemap.', 'Keep only canonical, indexable, 200 URLs on this host.', 'Fix the exact entry named in the evidence.', 'Deploy and resubmit in Search Console/Bing.'], 'Re-run the crawl; sitemap-deep passes.') };
 }
 export function validateSitemapEntries(entries, { origin = null, now = new Date() } = {}) {
   const issues = [], seen = new Set();
@@ -169,7 +179,7 @@ export function validateSitemapEntries(entries, { origin = null, now = new Date(
         issues.push({ severity: 'low', url: e.loc, message: `sitemap priority "${e.priority}" is outside 0.0-1.0 for ${e.loc}` });
     }
   }
-  return issues;
+  return enrichRawIssues(issues, 'sitemap-issue', 'sitemap.xml', 'Invalid sitemap entries are ignored and waste crawl budget.', '<url><loc>https://[your-domain]/[canonical-page]</loc><lastmod>[YYYY-MM-DD]</lastmod></url>', ['Open/regenerate sitemap.xml.', 'Fix or remove the exact entry named in the evidence.', 'Keep only canonical indexable 200 URLs.', 'Deploy and resubmit the sitemap.'], 'Re-run the crawl; sitemap-deep passes.');
 }
 
 // ---- schema: deep validation ----------------------------------------------
@@ -260,11 +270,11 @@ export function validateSchema(html, url = null) {
       issues.push({ severity: 'medium', url, message: `JSON-LD block ${i + 1} on ${url || 'page'} has no @type (and no @graph)` });
     walk(data, '$');
   });
-  return { blocks: blocks.length, entities, issues,
+  return { blocks: blocks.length, entities, issues: enrichRawIssues(issues, 'schema-issue', url || 'page', 'Incomplete or invalid structured data is ignored for rich results and AI-answer presentation.', '<script type="application/ld+json">\n{"@context":"https://schema.org","@type":"[RealType]","name":"[real name]","url":"[page URL]"}\n</script>', ['Open the JSON-LD block named in the evidence.', 'Add only true required fields or remove the unsupported type.', 'Validate the JSON and deploy.'], 'Use Google Rich Results Test, then re-run Mendserp; schema-deep passes.'),
     richEligible: entities.filter(e => e.richEligible).map(e => e.type) };
 }
 
-// ---- issue construction (Problem -> Why -> Solution -> Steps -> Verify) ---
+// ---- issue construction (Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify) ---
 const ISSUE_HELP = {
   'http-error': { check: 'crawl-status', why: 'Error pages cannot be indexed; links to them waste crawl budget and send visitors to a dead end.' },
   'fetch-error': { check: 'crawl-status', why: 'A URL that times out or fails to fetch looks broken to crawlers and visitors alike.' },
@@ -292,11 +302,11 @@ function makeIssue(id, severity, url, problem, evidence, origin) {
   const help = ISSUE_HELP[id] || { check: 'crawl-status', why: 'Fixing this helps crawlers reach and index the page.' };
   const probe = { id: help.check, detail: evidence, fix: problem };
   const [enriched] = attachSolutions([{ ...probe, status: 'fail', weight: 5, severity }], { base: origin, url, target: origin });
-  return { id, check: help.check, severity, url, problem, evidence, why: help.why,
-    solution: enriched.solution, solutionLang: enriched.solutionLang, steps: enriched.steps,
+  return enrichIssueGuide({ id, check: help.check, severity, url, page: url, problem, evidence, why: help.why,
+    exactSolution: enriched.exactSolution, solution: enriched.solution, solutionLang: enriched.solutionLang, steps: enriched.beginnerSteps, beginnerSteps: enriched.beginnerSteps, codeExample: enriched.codeExample,
     verify: enriched.verify, effort: 'manual',
     proof: { page: url, check: id, observed: evidence, recommendation: problem,
-      exactChange: enriched.solution, why: help.why, verify: enriched.verify } };
+      exactChange: enriched.solution, why: help.why, verify: enriched.verify } });
 }
 
 // ---- the crawler ------------------------------------------------------------

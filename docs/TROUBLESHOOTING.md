@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Start here when a command errors, a score looks wrong, or a fix did not do
-what you expected. Each entry is **Problem → Why → Solution → Steps → Verify**,
+what you expected. Each entry is **Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify**,
 the same shape as the audit report.
 
 General first aid, before anything below:

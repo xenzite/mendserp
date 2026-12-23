@@ -29,7 +29,7 @@ with `${CLAUDE_PLUGIN_ROOT}/`). Node >= 20, no API keys.
 4. After each deploy (or monthly), re-run the identical command — same target, same flags — and compare with `node scripts/drift.mjs baseline.json current.json` (add `--json` for machine output; exit code 1 means something regressed — useful in CI). Read overall score, each readiness bar, and every check that flipped pass→fail or fail→pass, with affected page counts. After fixing a regression, ping the changed URLs with `scripts/indexnow.mjs <url> --key <owner-key>` (dry-run by default; `--write` submits; the owner's key file must be live at `https://<host>/<key>.txt` — never invent or share the key).
 5. Triage flips blocker-first: `robots-crawlers`, `indexable`, `canonical-match`, `sitemap`, `broken-internal-links` regressions are same-day fixes; a 2-point content wobble is a note, not an alarm.
 6. Separate real drift from audit-scope change: new pages, cap reached (100 pages), or a changed base URL will move scores without anything breaking. Say which it is.
-7. Report visual bars baseline → now first, then flipped checks as Problem → Why → Solution → Steps → Verify, then either fix (dry-run first) or record an accepted change and roll the baseline forward.
+7. Report visual bars baseline → now first, then flipped checks as Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify, then either fix (dry-run first) or record an accepted change and roll the baseline forward.
 8. Finish with the user's **next 3 steps** in plain language, smallest
    first, and what each one proves.
 

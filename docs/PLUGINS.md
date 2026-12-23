@@ -88,7 +88,7 @@ from the served HTML:
 
 Plugin results use the standard Mendserp shape: visual percent
 summary, per-check pass/fail/error table with pass rates, and every
-failure as Problem → Why → Solution → Steps → Verify with proof, in
+failure as Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify with proof, in
 Markdown/HTML/JSON/CSV. During `audit`, plugin issues append as a
 Depth section; the core score is unchanged (community checks are
 evidence, not a silent re-grade). To make a rule affect the score,

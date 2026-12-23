@@ -1,6 +1,6 @@
 {
   "name": "mendserp",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "SEO audit that fixes itself \u2014 inside any AI coding agent. Zero dependencies, 100 functions: audit, safe auto-fix, crawl, graph, logs, AI citability/citations, CWV, keywords/content, backlink/rank/analytics imports, generators, dashboard, roadmap, MCP, GitHub Action + SARIF.",
   "type": "module",
   "bin": {
@@ -20,7 +20,8 @@
     "./distribution": "./scripts/lib/distribution.mjs",
     "./i18n": "./scripts/lib/i18n.mjs",
     "./keywords": "./scripts/lib/keywords.mjs",
-    "./suite": "./scripts/lib/suite.mjs"
+    "./suite": "./scripts/lib/suite.mjs",
+    "./guide": "./scripts/lib/guide.mjs"
   },
   "files": [
     "bin/",

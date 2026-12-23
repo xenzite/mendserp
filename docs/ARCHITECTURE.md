@@ -85,7 +85,7 @@ normalized pages (`extractPage`: anchors with text, images, headings,
 paragraphs, author/date, JSON-LD) and return one shared shape —
 `{kind, health, summary, tables, issues}` — so a single renderer serves
 Markdown/HTML/JSON/CSV with the visual percent summary and
-Problem → Why → Solution → Steps → Verify + proof on every issue.
+Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify + proof on every issue.
 `scripts/intel.mjs` is the CLI; `audit --intel` appends the same sections
 to the audit report without changing the score; `fix --framework` reuses
 the framework planner. Link score is an iterative PageRank-style
@@ -136,7 +136,7 @@ so a report can say "your Technical bar is the problem" at a glance. They are
 checklist slices, not measurements of any engine's actual algorithm, and
 every report says a score is not a ranking guarantee.
 
-## Solutions: Problem → Why → Solution → Steps → Verify
+## Solutions: Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify
 
 `attachSolutions` enriches each failed check with:
 
@@ -186,7 +186,7 @@ Skills are plain Markdown with `name`/`description` frontmatter, one folder
 per skill under `skills/`. They contain no code; they instruct whichever
 agent loads them (Claude Code, Codex, Cursor, Gemini CLI, Copilot, Windsurf)
 to: run the audit first, show the visual percent summary before detail,
-explain findings as Problem → Why → Solution → Steps → Verify, dry-run fixes
+explain findings as Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify, dry-run fixes
 and wait for approval, label manual/external checks honestly, end with the
 next 3 steps, and never guarantee rankings, traffic, indexing, or citations.
 Topic skills (local, ecommerce, hreflang, drift, …) add their own checks,

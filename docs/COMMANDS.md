@@ -195,7 +195,7 @@ thin, readability, direct answer, entities, E-E-A-T), image depth
 (format/size/WebP-AVIF/lazy/srcset/LCP/oversized), competitor compare of
 two crawls, Search Console/Bing CSV priorities (striking distance, CTR
 gap, decay), and framework-aware fix plans. Visual percent summary first,
-Problem → Why → Solution → Steps → Verify with proof in MD/HTML/JSON/CSV.
+Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify with proof in MD/HTML/JSON/CSV.
 Full guide: [GRAPH-FIX.md](GRAPH-FIX.md). `keywords` (v1.4) also runs inside
 `all`, `audit --intel`, `audit --keywords [--search gsc.csv]` and MCP
 `intel mode=keywords`: keyword suggestions with intent/priority/evidence,
@@ -341,7 +341,7 @@ npm run mcp      # MCP stdio server
 
 Skills live in `skills/<name>/SKILL.md`. Each one tells an agent when to use
 it, which commands to run, to show the visual percent summary first, and to
-report every finding as Problem → Why → Solution → Steps → Verify — with no
+report every finding as Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify — with no
 ranking guarantees. There are 31:
 
 | Skill | Use it for |

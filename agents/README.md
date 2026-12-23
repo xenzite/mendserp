@@ -2,7 +2,7 @@
 
 Twenty-five specialist agents, each with one job, all built on the same Mendserp
 rules: run the audit first, **visual percent summary first**, then every finding
-as **Problem → Why → Solution code → Steps 1-2-3 → Verify**, ending with your
+as **Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify**, ending with your
 next 3 steps. Honest always — a score is a checklist result, **not a ranking
 guarantee**. Only `seo-fixer` edits files, dry-run first, with your approval.
 

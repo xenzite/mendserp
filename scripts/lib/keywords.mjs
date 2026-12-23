@@ -14,6 +14,7 @@
 //     phrase, plus real impressions when supplied) — not market demand.
 //   - Content ideas are working titles built from topics already on the
 //     site; the facts inside them stay MANUAL (the owner writes truth).
+import { enrichIssueGuide } from './guide.mjs';
 import { STOPWORDS, tokens, entitiesOf, nodeId } from './intel.mjs';
 
 const GENERIC = new Set(['home', 'page', 'website', 'site', 'click', 'read',
@@ -24,9 +25,9 @@ const EDGE_STOP = new Set(['every','each','single','same','other','another','fir
 const round1 = n => Math.round(n * 10) / 10;
 const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
 function makeIssue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
     proof: { page, check: id, severity, observed: evidence, recommendation: problem,
-      exactChange: solution, why, verify } };
+      exactChange: solution, why, verify } });
 }
 
 // Search intent from the phrase itself — a label, not a demand claim.
@@ -224,6 +225,37 @@ export function analyzeKeywordSuggestions(pages, { searchRows = [], searchSource
   const cannibalization = [...byPrimary.entries()]
     .filter(([, urls]) => urls.length > 1)
     .map(([keyword, urls]) => ({ keyword, urls }));
+  // Every per-page problem is also a full issue with guide, not only a
+  // table cell — score/table-only findings are not acceptable output.
+  for (const r of pageRows) for (const problem of r.problems) {
+    const id = problem.startsWith('missing title') ? 'keyword-missing-title'
+      : problem.startsWith('title ') ? 'keyword-title-length'
+      : problem.startsWith('missing meta') ? 'keyword-missing-description'
+      : problem.startsWith('missing H1') ? 'keyword-missing-h1'
+      : problem.startsWith('title does not') ? 'keyword-title-topic'
+      : problem.startsWith('thin content') ? 'keyword-thin-content'
+      : problem.startsWith('no question') ? 'keyword-question-headings'
+      : 'keyword-orphan-page';
+    const topic = r.primaryKeyword || '[main topic]';
+    const solution = id === 'keyword-missing-title' || id === 'keyword-title-length' || id === 'keyword-title-topic'
+      ? `<title>${topic} — [real benefit or category] | [Site Name]</title>`
+      : id === 'keyword-missing-description'
+        ? `<meta name="description" content="[50-160 characters: what ${topic} offers and why to click]">`
+        : id === 'keyword-missing-h1' ? `<h1>${topic}</h1>`
+        : id === 'keyword-question-headings'
+          ? `<h2>What is ${topic}?</h2>\n<p>[40-60 word direct answer with true facts.]</p>\n<h2>How does ${topic} work?</h2>`
+          : id === 'keyword-orphan-page'
+            ? `<p>See also <a href="${r.url}">${topic}</a>.</p>`
+            : `<!-- Expand ${r.url} around "${topic}": direct answer, H2 sub-questions, real proof/examples, FAQ. MANUAL: true content only. -->`;
+    issues.push(makeIssue(id, id.includes('missing') || id === 'keyword-orphan-page' ? 'high' : 'medium', r.url,
+      `${problem} on ${r.url}`, `${r.url} — ${problem}; primary keyword: ${r.primaryKeyword || 'none detected'}; words: ${r.words}`,
+      'This weakens topical clarity, click appeal, internal authority, or AI-answer extractability for the page.',
+      solution,
+      ['Open the page/template/CMS field that controls this element.',
+       'Apply the code/content example, replacing [brackets] with true page-specific words.',
+       'Keep one primary topic per page; do not keyword-stuff.'],
+      'Re-run: node scripts/intel.mjs keywords <dir> — this problem no longer appears for the page.'));
+  }
   for (const c of cannibalization)
     issues.push(makeIssue('keyword-cannibalization', 'medium', c.urls[0],
       `Pages compete for "${c.keyword}": ${c.urls.join(' vs ')}`,

@@ -10,5 +10,5 @@ history, roadmap, or "all SEO tool functions in one".
    ask for the user's export; never invent index/volume/rank/traffic data.
 4. Generators are dry-run; `--write` only creates under `mendserp-fixes/`,
    never overwrites. Present visual percent first, then
-   Problem → Why → Solution → Steps → Verify.
+   Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify.
 Guide: `docs/SUITE.md`, registry: `docs/100-FUNCTIONS.md`.

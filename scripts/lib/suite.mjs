@@ -2,10 +2,11 @@
 // Honesty contract: local analysis + user-supplied imports + BYOK only.
 // No invented search volume, backlink index, rank, traffic, revenue,
 // review, citation or competitor data. Import analyzers label their source.
+import { enrichIssueGuide } from './guide.mjs';
 import { parseCsv, tokens, entitiesOf, nodeId } from './intel.mjs';
 import { escapeHtml } from './seo.mjs';
 
-export const SUITE_VERSION = '1.5.0';
+export const SUITE_VERSION = '1.6.0';
 const F = (id, name, category, status, how) => ({ id, name, category, status, how });
 export const FUNCTION_REGISTRY = [
   F(1,'SEO audit score + checks','Technical','existing','audit'),
@@ -59,7 +60,7 @@ export const FUNCTION_REGISTRY = [
   F(49,'Broken internal links','Technical','existing','audit'),
   F(50,'JS-shell detection','Technical','existing','audit'),
   F(51,'Per-engine readiness','Reporting','existing','audit'),
-  F(52,'Problem→Why→Solution→Steps→Verify','Fix','existing','all reports'),
+  F(52,'Problem→Why→Exact Solution→A-to-Z beginner steps→Code example→Verify','Fix','existing','all reports'),
   F(53,'MD/HTML/CSV/JSON reports','Reporting','existing','all commands'),
   F(54,'SSRF guard + polite crawl','Trust','existing','crawl'),
   F(55,'Suppressions + weight overrides','Workflow','existing','config'),
@@ -126,8 +127,8 @@ export function analyzeFunctionRegistry() {
 const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
 const sortIssues = a => a.sort((x,y)=>sevRank[x.severity]-sevRank[y.severity]||String(x.page).localeCompare(String(y.page))||x.id.localeCompare(y.id));
 function issue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
-    proof: { page, check: id, severity, observed: evidence, recommendation: problem, exactChange: solution, why, verify } };
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+    proof: { page, check: id, severity, observed: evidence, recommendation: problem, exactChange: solution, why, verify } });
 }
 function result(kind, title, health, summary, tables, issues, extra = {}) {
   return { kind, title, health: Math.max(0, Math.min(100, Math.round(health))),
@@ -718,21 +719,25 @@ export function roadmap(issues,{owner=''}={}) {
   const effort=id=>/template|snippet|social|manifest|robots|sitemap|schema|faq|breadcrumb/.test(id)?'S':
     /content|refresh|gap|link|entity|nap|merchant|feed/.test(id)?'M':'L';
   const impact=s=>s==='critical'?100:s==='high'?80:s==='medium'?50:25;
-  const tasks=(issues||[]).map((i,n)=>({id:`JOB-${n+1}`,check:i.id,severity:i.severity,page:i.page,
-    task:i.problem,solution:i.solution,effort:effort(i.id),impact:impact(i.severity),
+  const tasks=(issues||[]).map((raw,n)=>{ const i=enrichIssueGuide({...raw}); return {id:`JOB-${n+1}`,check:i.id,severity:i.severity,page:i.page,
+    task:i.problem,problem:i.problem,evidence:i.evidence||'',why:i.why,exactSolution:i.exactSolution,
+    solution:i.solution,codeExample:i.codeExample,beginnerSteps:i.beginnerSteps,steps:i.beginnerSteps,guide:i.guide,
+    effort:effort(i.id),impact:impact(i.severity),
     priority:Math.round(impact(i.severity)/(effort(i.id)==='S'?1:effort(i.id)==='M'?2:3)),
     horizon:impact(i.severity)>=80?'0-30 days':impact(i.severity)>=50?'31-60 days':'61-90 days',
-    owner:owner||'MANUAL',status:'todo',verify:i.verify}))
+    owner:owner||'MANUAL',status:'todo',verify:i.verify}; })
     .sort((a,b)=>b.priority-a.priority);
-  const csv='id,check,severity,page,task,effort,impact,priority,horizon,owner,status,verify\n'+
-    tasks.map(t=>[t.id,t.check,t.severity,t.page,t.task,t.effort,t.impact,t.priority,t.horizon,t.owner,t.status,t.verify]
+  const csv='id,check,severity,page,task,problem,evidence,why,exact_solution,beginner_steps,code_example,code_language,effort,impact,priority,horizon,owner,status,verify\n'+
+    tasks.map(t=>[t.id,t.check,t.severity,t.page,t.task,t.problem,t.evidence,t.why,t.exactSolution,
+      t.beginnerSteps.map((s,n)=>`${n+1}. ${s}`).join('\n'),t.codeExample.code,t.codeExample.language,
+      t.effort,t.impact,t.priority,t.horizon,t.owner,t.status,t.verify]
       .map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n';
   return result('roadmap','Roadmap + task board (#100)',100,
     {tasks:tasks.length,quickWins:tasks.filter(t=>t.effort==='S'&&t.impact>=50).length,
      horizon30:tasks.filter(t=>t.horizon.startsWith('0')).length},
     [{title:'Prioritized roadmap (impact ÷ effort)',headers:['ID','Horizon','Severity','Effort','Impact','Task','Page'],
       rows:tasks.slice(0,50).map(t=>[t.id,t.horizon,t.severity,t.effort,t.impact,t.task,t.page])}],
-    [],{tasks,taskCsv:csv});
+    (issues||[]).map(i=>enrichIssueGuide({...i})),{tasks,taskCsv:csv});
 }
 export function analyzeAllSuite(pages,opts={}) {
   const suite=analyzeSuite(pages,opts);
@@ -742,10 +747,10 @@ export function analyzeAllSuite(pages,opts={}) {
   const gen=generateFiles(pages,opts);
   const road=roadmap([...suite.issues,...templates.issues,...topical.issues]);
   const parts=[suite,templates,topical,clusters,gen,road];
-  return result('suite-all','Mendserp Suite — 100-function surface (v1.5)',
+  return result('suite-all','Mendserp Suite — 100-function surface (v1.6)',
     Math.round(parts.reduce((s,p)=>s+p.health,0)/parts.length),
     {functions:100,pages:pages.length,issues:road.tasks.length,quickWins:road.summary.quickWins,
      generatedFiles:gen.files.length,clusters:clusters.summary.clusters},
-    parts.flatMap(p=>p.tables),road.tasks.length?[]:[],
+    parts.flatMap(p=>p.tables),parts.flatMap(p=>p.issues||[]),
     {parts:Object.fromEntries(parts.map(p=>[p.kind,p])),roadmap:road});
 }

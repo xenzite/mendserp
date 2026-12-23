@@ -58,7 +58,7 @@ test('v1.0 graph: in/out, depth, orphan, iterative score, anchor quality', () =>
   assert.match(map, /\/orphan/);
   const md = renderIntelMarkdown(g, 'site');
   assert.match(md, /Visual summary[\s\S]*█/);
-  assert.match(md, /Problem → Why → Solution → Steps → Verify/);
+  assert.match(md, /Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify/);
   assert.match(renderIntelHtml(g), /Health: <strong>/);
   assert.match(renderIntelCsv(g), /^section,check,severity,page/);
   assert.match(renderIntelCsv(g), /orphan-page/);

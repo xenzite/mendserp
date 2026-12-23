@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 
 # Plain-English help for every fix: why it matters, impact, and who does the work.
 FIX_HELP = {
@@ -337,8 +337,41 @@ def solution_for(check: dict, p: dict, url: str | None, target: str | None) -> d
     return sol(check["fix"], "text", ["Open the page file.", "Apply the fix above.", "Save and deploy."])
 
 
+def enrich_issue_guide(issue: dict, page: str | None = None) -> dict:
+    """Guarantee Problem/Why/Exact Solution/beginner steps/code/Verify."""
+    issue["problem"] = issue.get("problem") or issue.get("message") or issue.get("detail") or issue.get("id", "issue")
+    issue["why"] = issue.get("why") or "Fixing this helps search engines and AI assistants understand and trust the page."
+    issue["exactSolution"] = issue.get("exactSolution") or issue.get("fix") or "Apply the code example to the affected page."
+    code = issue.get("solution") or issue["exactSolution"]
+    lang = issue.get("solutionLang") or "text"
+    issue["solution"] = code
+    issue["solutionLang"] = lang
+    issue["codeExample"] = {"language": lang, "code": code}
+    steps = list(issue.get("beginnerSteps") or issue.get("steps") or [])
+    where = page or issue.get("page") or issue.get("url") or "the affected page"
+    prefix = [] if any(s.startswith(f"Open {where} and confirm the evidence:") for s in steps) else [f"Open {where} and confirm the evidence: {issue.get('evidence') or issue['problem']}"]
+    if not any("staging" in s.lower() or "backup" in s.lower() for s in steps):
+        prefix.append("Work safely: use a branch, staging, draft, or backup before changing the live site.")
+    suffix = []
+    if not any("deploy" in s.lower() or "publish" in s.lower() for s in steps):
+        suffix.append("Save and deploy/publish the change; clear cache if your platform uses one.")
+    if not any("Open the live page and confirm" in s for s in steps):
+        suffix.append("Open the live page and confirm the change is present.")
+    issue["beginnerSteps"] = prefix + steps + suffix
+    issue["steps"] = issue["beginnerSteps"]
+    verify = issue.get("verify") or "Re-run Mendserp; this check should read pass."
+    if "expected" not in verify.lower():
+        verify += " Expected result: this issue no longer appears."
+    issue["verify"] = verify
+    issue["guide"] = {"problem": issue["problem"], "why": issue["why"],
+                      "exactSolution": issue["exactSolution"],
+                      "beginnerSteps": issue["beginnerSteps"],
+                      "codeExample": issue["codeExample"], "verify": verify}
+    return issue
+
+
 def attach_solutions(checks: list[dict], p: dict, url: str | None, target: str | None) -> list[dict]:
-    """Attach problem/solution/steps/verify (+ fix command) to failed checks."""
+    """Attach the complete guide (+ fix command) to failed checks."""
     for check in checks:
         if check["status"] != "fail":
             continue
@@ -354,6 +387,7 @@ def attach_solutions(checks: list[dict], p: dict, url: str | None, target: str |
             check["command"] = (
                 f"node scripts/fix.mjs {folder} --base {origin}          # dry-run: shows the plan, writes nothing\n"
                 f"node scripts/fix.mjs {folder} --base {origin} --write  # apply after you approve the plan")
+        enrich_issue_guide(check, url or target)
     return checks
 
 
@@ -541,7 +575,7 @@ def parse_robots(txt: str | None) -> dict:
     issues: list[dict] = []
     if txt is None:
         return {"present": False, "groups": groups, "sitemaps": sitemaps,
-                "issues": [{"severity": "medium", "message": "robots.txt is missing (404 or unreachable)"}]}
+                "issues": [enrich_issue_guide({"id": "robots-issue", "severity": "medium", "page": "robots.txt", "message": "robots.txt is missing (404 or unreachable)", "why": "robots.txt tells crawlers what they may index and where the sitemap lives.", "fix": "Create robots.txt in the site root.", "solution": "User-agent: *\nAllow: /\n\nSitemap: https://[your-domain]/sitemap.xml", "solutionLang": "text", "steps": ["Create robots.txt in the site root.", "Replace [your-domain].", "Deploy."], "verify": "Open /robots.txt and re-run Mendserp."})]}
     agents: list[str] = []
     rules: list[dict] = []
     crawl_delay = None
@@ -592,6 +626,14 @@ def parse_robots(txt: str | None) -> dict:
             issues.append({"severity": "low",
                            "message": f'robots.txt line {i}: unknown field "{key}" (most crawlers ignore it)'})
     flush()
+    for n, i in enumerate(issues):
+        i.setdefault("id", f"robots-issue-{n + 1}"); i.setdefault("page", "robots.txt")
+        i.setdefault("why", "Malformed or blocking robots rules are ignored or stop indexing.")
+        i.setdefault("fix", "Fix the exact robots.txt line named in the evidence.")
+        i.setdefault("solution", "User-agent: *\nAllow: /\n\nSitemap: https://[your-domain]/sitemap.xml")
+        i.setdefault("steps", ["Open robots.txt.", "Fix the named line.", "Deploy."])
+        i.setdefault("verify", "Open /robots.txt and re-run Mendserp.")
+        enrich_issue_guide(i, "robots.txt")
     return {"present": True, "groups": groups, "sitemaps": sitemaps, "issues": issues}
 
 
@@ -780,6 +822,15 @@ def validate_schema(html: str, url: str | None = None) -> dict:
                 issues.append({"severity": "medium", "url": url,
                                "message": f"JSON-LD block {i} on {url or 'page'} has no @type (and no @graph)"})
         walk(data)
+    for n, i in enumerate(issues):
+        i.setdefault("id", f"schema-issue-{n + 1}"); i.setdefault("page", i.get("url") or url or "page")
+        i.setdefault("why", "Incomplete structured data is ignored for rich results and AI answers.")
+        i.setdefault("fix", "Add only true required fields or remove the unsupported type.")
+        i.setdefault("solution", '<script type="application/ld+json">{"@context":"https://schema.org","@type":"[RealType]","name":"[real name]"}</script>')
+        i.setdefault("solutionLang", "html")
+        i.setdefault("steps", ["Open the JSON-LD block.", "Fix the named field with true data.", "Validate and deploy."])
+        i.setdefault("verify", "Use Rich Results Test, then re-run Mendserp.")
+        enrich_issue_guide(i, i["page"])
     return {"blocks": len(blocks), "entities": entities, "issues": issues,
             "richEligible": [e["type"] for e in entities if e["richEligible"]]}
 
@@ -870,17 +921,18 @@ def progress_bar(pct: int | None, width: int = 20) -> str:
 def _solution_block(c: dict, indent: str = "   ") -> str:
     if not c.get("solution"):
         return ""
-    steps = "\n".join(f"{indent}{i}. {step}" for i, step in enumerate(c.get("steps", []), 1))
-    block = (f"\n{indent}- **Problem:** {c.get('problem', c['detail'])}"
+    enrich_issue_guide(c)
+    steps = "\n".join(f"{indent}{i}. {step}" for i, step in enumerate(c["beginnerSteps"], 1))
+    block = (f"\n{indent}- **Problem:** {c['problem']}"
              + (f"\n{indent}- **Evidence:** {c['evidence']}" if c.get("evidence") else "")
-             + f"\n{indent}- **Solution** — copy-paste this:\n\n```{c.get('solutionLang', 'text')}\n{c['solution']}\n```")
-    if steps:
-        block += f"\n{indent}- **Steps:**\n{steps}"
+             + f"\n{indent}- **Why:** {c['why']}"
+             + f"\n{indent}- **Exact Solution:** {c['exactSolution']}"
+             + f"\n{indent}- **Code example:**\n\n```{c['codeExample']['language']}\n{c['codeExample']['code']}\n```"
+             + f"\n{indent}- **A-to-Z beginner steps:**\n{steps}")
     if c.get("command"):
         block += (f"\n{indent}- **Or let Mendserp apply it** (dry-run first, approve, then --write):"
                   f"\n\n```bash\n{c['command']}\n```")
-    if c.get("verify"):
-        block += f"\n{indent}- **Verify:** {c['verify']}"
+    block += f"\n{indent}- **Verify:** {c['verify']}"
     return block
 
 
@@ -892,7 +944,6 @@ def render_report(result: dict, target: str) -> str:
     if result["topFixes"]:
         fixes = "\n".join(
             f"{i}. **{c['id']}** — {c['fix']}\n"
-            f"   - **Why:** {c['why']}\n"
             f"   - Impact: **{c['impact']}** · Effort: "
             f"**{'auto (Mendserp can fix it)' if c['effort'] == 'auto' else 'manual (needs your content)'}**"
             + _solution_block(c)
@@ -908,24 +959,14 @@ def render_report(result: dict, target: str) -> str:
     failed = [c for c in result["checks"] if c["status"] == "fail"]
     problem_solution = ""
     if failed:
-        items = []
-        for c in failed:
-            block = _solution_block(c, indent="")
-            # Problem/Why are already in the heading lines below.
-            block = "\n".join(
-                line for line in block.split("\n")
-                if not line.startswith("- **Problem:**"))
-            items.append(
-                f"### ❌ {c['id']}\n\n"
-                f"- **Problem:** {c.get('problem', c['detail'])}\n"
-                f"- **Why:** {c.get('why', '')}{block}")
-        problem_solution = "## Problem → Solution (every failed check)\n\n" + "\n\n".join(items) + "\n\n"
+        items = [f"### ❌ {c['id']}{_solution_block(c, indent='')}" for c in failed]
+        problem_solution = "## Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify (every failed check)\n\n" + "\n\n".join(items) + "\n\n"
     deep = result.get("deepValidation") or {}
     deep_issues = [i for part in ("robots", "sitemap", "schema")
                    for i in (deep.get(part) or {}).get("issues", [])]
     deep_section = ""
     if deep:
-        lines = "\n".join(f"- [{i['severity']}] {i['message']}" for i in deep_issues) \
+        lines = "\n\n".join(f"### [{i['severity']}] {i.get('id', 'deep-issue')}{_solution_block(enrich_issue_guide(i), indent='')}" for i in deep_issues) \
             or "- No deep-validation issues: robots.txt, sitemap and schema parse cleanly."
         eligible = ", ".join((deep.get("schema") or {}).get("richEligible", [])) or "none"
         deep_section = (f"## Deep validation (robots / sitemap / schema)\n\n{lines}\n\n"

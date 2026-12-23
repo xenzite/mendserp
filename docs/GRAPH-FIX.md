@@ -7,7 +7,7 @@ exports into a priority list, and writes framework-aware fix plans.
 Everything is local, dependency-free, and original — no API keys.
 
 Every report opens with a **visual percent summary**, then each issue as
-**Problem → Why → Solution → Steps → Verify**, with proof (page →
+**Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify**, with proof (page →
 observed value → exact change → verify) in Markdown, HTML, JSON and CSV.
 Health percentages are checklist numbers, never ranking guarantees.
 

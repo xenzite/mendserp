@@ -110,11 +110,11 @@ class AuditTests(unittest.TestCase):
         self.assertIn("# Demo Bakery", by_id["llms-txt"]["solution"])
         self.assertIn('og:title" content="Demo Bakery"', by_id["open-graph"]["solution"])
         report = render_report(result, str(BAD))
-        self.assertIn("## Problem → Solution (every failed check)", report)
+        self.assertIn("## Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify (every failed check)", report)
         self.assertIn("**Problem:**", report)
         self.assertIn("**Why:**", report)
-        self.assertIn("**Solution** — copy-paste this:", report)
-        self.assertIn("**Steps:**", report)
+        self.assertIn("**Exact Solution:**", report)
+        self.assertIn("**A-to-Z beginner steps:**", report)
         self.assertIn("**Verify:**", report)
 
     def test_visual_percentage_bar(self):

@@ -209,7 +209,7 @@ if(args.includes('--keywords')){
 }
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target)+(result.intel?renderIntelCsv(result.intel).split('\n').slice(1).join('\n'):'')+(result.logsAi?renderIntelCsv(result.logsAi).split('\n').slice(1).join('\n'):'')+(result.depth?renderIntelCsv(result.depth).split('\n').slice(1).join('\n'):'')+(result.keywords?renderIntelCsv(result.keywords).split('\n').slice(1).join('\n'):''));
+if(csvOut)await writeFile(csvOut,renderCsvReport(result,target));
 if(htmlOut){
   let html=renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);

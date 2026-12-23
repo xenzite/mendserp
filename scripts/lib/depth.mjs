@@ -12,11 +12,12 @@
 //
 // Same result shape as scripts/lib/intel.mjs so one renderer serves all:
 //   { kind, title, health (0-100), summary, tables[], issues[], ...data }
-// Every issue is Problem -> Why -> Solution -> Steps -> Verify with a
+// Every issue is Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify with a
 // proof trace. Nothing is invented: redirect targets are either supplied
 // by the user, observed live, or a clearly-labelled closest-match
 // suggestion with its confidence; schema skeletons reuse only facts
 // already on the page and mark the rest MANUAL.
+import { enrichIssueGuide } from './guide.mjs';
 import { decode, safeFetch } from './seo.mjs';
 import { tokens, jaccard, anchorQuality, parseCsv } from './intel.mjs';
 import { parseSitemap } from './crawl.mjs';
@@ -28,9 +29,9 @@ const sortIssues = issues => issues.sort((a, b) =>
   sevRank[a.severity] - sevRank[b.severity] ||
   String(a.page).localeCompare(String(b.page)) || a.id.localeCompare(b.id));
 function makeIssue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
     proof: { page, check: id, severity, observed: evidence, recommendation: problem,
-      exactChange: solution, why, verify } };
+      exactChange: solution, why, verify } });
 }
 // Transparent health: start at 100, subtract per issue by severity,
 // capped per check id so one repeated template flaw cannot zero a site.

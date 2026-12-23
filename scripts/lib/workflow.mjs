@@ -11,7 +11,9 @@
 // URL); SARIF requires a uri, so URLs are kept as-is and local paths are
 // made relative-looking (no leading slash, no drive/backslashes).
 
-export const MENDSERP_VERSION = '1.5.0';
+import { enrichIssueGuide } from './guide.mjs';
+
+export const MENDSERP_VERSION = '1.6.0';
 
 const LEVEL = { critical: 'error', high: 'error', medium: 'warning', low: 'note' };
 
@@ -24,12 +26,23 @@ function instances(result, target) {
   } else {
     for (const c of result.checks || []) out.push({ check: c, page: target || 'page', url: null });
   }
-  // Crawl issues are findings too — surface them as their own rules.
-  for (const i of result.crawl?.issues || [])
-    out.push({
-      check: { id: i.id, status: 'fail', severity: i.severity, weight: 0, detail: i.problem, fix: i.solution || i.problem, why: i.why || '' },
-      page: i.url, url: i.url,
-    });
+  // Crawl + appended analyzer issues are findings too — surface them as
+  // their own rules, with the same complete guide as core checks.
+  for (const i of result.crawl?.issues || []) {
+    enrichIssueGuide(i);
+    out.push({ check: { ...i, status: 'fail', weight: 0, detail: i.problem, fix: i.exactSolution }, page: i.url, url: i.url });
+  }
+  for (const key of ['intel', 'logsAi', 'depth', 'keywords', 'suite']) {
+    for (const i of result[key]?.issues || []) {
+      enrichIssueGuide(i);
+      out.push({ check: { ...i, status: 'fail', weight: 0, detail: i.problem, fix: i.exactSolution }, page: i.page || i.url || key, url: i.url || null });
+    }
+  }
+  if (result.renderDiff?.issue) {
+    const i = enrichIssueGuide(result.renderDiff.issue);
+    out.push({ check: { ...i, status: 'fail', weight: 0, detail: i.problem, fix: i.exactSolution }, page: i.page, url: i.url || null });
+  }
+  for (const x of out) if (x.check.status === 'fail' || x.check.originalStatus === 'fail') enrichIssueGuide(x.check, { page: x.page });
   return out;
 }
 
@@ -47,12 +60,19 @@ export function renderSarif(result, target, { toolVersion = MENDSERP_VERSION } =
     rulesById.set(c.id, {
       id: c.id,
       name: c.id.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase()),
-      shortDescription: { text: c.fix || c.id },
-      fullDescription: { text: c.why || c.fix || c.id },
+      shortDescription: { text: c.exactSolution || c.fix || c.id },
+      fullDescription: { text: `Problem: ${c.problem || c.detail}\nWhy: ${c.why || ''}\nExact Solution: ${c.exactSolution || c.fix || ''}` },
       help: {
-        text: [c.fix, c.solution, c.verify].filter(Boolean).join('\n\n') || c.id,
-        markdown: [c.fix && `**Fix:** ${c.fix}`, c.solution && '```\n' + c.solution + '\n```', c.verify && `**Verify:** ${c.verify}`]
-          .filter(Boolean).join('\n\n') || c.id,
+        text: [`Problem: ${c.problem || c.detail}`, `Why: ${c.why || ''}`,
+          `Exact Solution: ${c.exactSolution || c.fix || ''}`,
+          `A-to-Z beginner steps:\n${(c.beginnerSteps || []).map((s, n) => `${n + 1}. ${s}`).join('\n')}`,
+          `Code example (${c.codeExample?.language || 'text'}):\n${c.codeExample?.code || c.solution || ''}`,
+          `Verify: ${c.verify || ''}`].join('\n\n'),
+        markdown: [`**Problem:** ${c.problem || c.detail}`, `**Why:** ${c.why || ''}`,
+          `**Exact Solution:** ${c.exactSolution || c.fix || ''}`,
+          `**A-to-Z beginner steps:**\n${(c.beginnerSteps || []).map((s, n) => `${n + 1}. ${s}`).join('\n')}`,
+          '**Code example:**\n```' + (c.codeExample?.language || 'text') + '\n' + (c.codeExample?.code || c.solution || '') + '\n```',
+          `**Verify:** ${c.verify || ''}`].join('\n\n'),
       },
       defaultConfiguration: { level: LEVEL[c.severity] || 'warning' },
       properties: { severity: c.severity || 'medium', weight: c.weight ?? 0, tags: ['seo', 'mendserp', ...(c.custom ? ['custom'] : [])] },
@@ -65,7 +85,7 @@ export function renderSarif(result, target, { toolVersion = MENDSERP_VERSION } =
       ruleId: c.id,
       level: LEVEL[c.severity] || 'warning',
       kind: 'fail',
-      message: { text: `${c.id}: ${c.detail}${c.fix ? ` — ${c.fix}` : ''}` },
+      message: { text: `Problem: ${c.problem || c.detail} Why: ${c.why || ''} Exact Solution: ${c.exactSolution || c.fix || ''} Verify: ${c.verify || ''}` },
       locations: [{
         physicalLocation: {
           artifactLocation: { uri: sarifUri(page) },
@@ -74,7 +94,7 @@ export function renderSarif(result, target, { toolVersion = MENDSERP_VERSION } =
         logicalLocations: [{ name: String(page), kind: 'resource' }],
       }],
       partialFingerprints: { 'mendserp/v1': `${c.id}@${page}` },
-      properties: { weight: c.weight ?? 0, severity: c.severity || 'medium', evidence: c.evidence || c.detail },
+      properties: { weight: c.weight ?? 0, severity: c.severity || 'medium', evidence: c.evidence || c.detail, problem: c.problem || c.detail, why: c.why || '', exactSolution: c.exactSolution || c.fix || '', beginnerSteps: c.beginnerSteps || [], codeExample: c.codeExample || null, verify: c.verify || '', guide: c.guide || null },
     };
     if (c.status === 'suppressed')
       r.suppressions = [{ kind: 'external', status: 'accepted', justification: c.suppressedReason || 'Suppressed in mendserp.config.json' }];
@@ -141,7 +161,7 @@ const bar = pct => {
   return '█'.repeat(filled) + '░'.repeat(20 - filled) + ` ${pct}%`;
 };
 
-export function renderPrComment(result, target, { gate = null, baselineScore = null, maxFixes = 8 } = {}) {
+export function renderPrComment(result, target, { gate = null, baselineScore = null, maxFixes = null } = {}) {
   const all = instances(result, target);
   const failed = all.filter(x => x.check.status === 'fail');
   const suppressed = all.filter(x => x.check.status === 'suppressed');
@@ -169,12 +189,29 @@ export function renderPrComment(result, target, { gate = null, baselineScore = n
     lines.push('', '### 🔴 Critical — fix first');
     for (const c of critical) lines.push(`- **${c.id}**${c.pages > 1 ? ` (${c.pages} pages)` : ''}: ${c.detail}`);
   }
-  const fixes = (result.topFixes || []).slice(0, maxFixes);
+  // Every grouped failed issue gets the complete guide in a collapsible
+  // block — a score-only PR comment is exactly what users complained about.
+  const grouped = new Map();
+  for (const x of failed) {
+    const c = enrichIssueGuide(x.check, { page: x.page });
+    const cur = grouped.get(c.id) || { ...c, pages: 0, affectedPages: [] };
+    cur.pages++; cur.affectedPages.push(x.page); grouped.set(c.id, cur);
+  }
+  const fixes = [...grouped.values()]
+    .sort((a, b) => (b.weight || 0) - (a.weight || 0) || a.id.localeCompare(b.id))
+    .slice(0, maxFixes == null ? undefined : maxFixes);
   if (fixes.length) {
-    lines.push('', '### Top fixes');
+    lines.push('', `### Issues — Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify (${fixes.length} grouped, ${failed.length} instances)`);
     fixes.forEach((c, i) => {
-      lines.push(`${i + 1}. **${c.id}**${c.pages > 1 ? ` (${c.pages} pages)` : ''} — ${c.fix}`);
-      lines.push(`   - Observed: ${c.detail}${c.affectedPages?.length ? ` (e.g. \`${c.affectedPages[0]}\`)` : ''}`);
+      lines.push('', `<details><summary>${i + 1}. <strong>${c.id}</strong>${c.pages > 1 ? ` (${c.pages} pages)` : ''} — ${c.exactSolution}</summary>`, '');
+      lines.push(`- **Problem:** ${c.problem}`);
+      lines.push(`- **Evidence:** ${c.evidence || c.detail} (affected pages: ${c.affectedPages.join(', ')})`);
+      lines.push(`- **Why:** ${c.why}`);
+      lines.push(`- **Exact Solution:** ${c.exactSolution}`);
+      lines.push('- **Code example:**', '', '```' + (c.codeExample.language || 'text'), c.codeExample.code, '```');
+      lines.push('- **A-to-Z beginner steps:**');
+      c.beginnerSteps.forEach((s, n) => lines.push(`  ${n + 1}. ${s}`));
+      lines.push(`- **Verify:** ${c.verify}`, '', '</details>');
     });
   } else if (!failed.length) {
     lines.push('', 'Nothing to fix. 🎉');

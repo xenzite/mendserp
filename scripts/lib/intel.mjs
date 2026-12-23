@@ -16,10 +16,11 @@
 //
 // Every analyzer returns the same shape so one renderer serves all:
 //   { kind, title, health (0-100), summary, tables[], issues[], ...data }
-// Every issue is Problem -> Why -> Solution -> Steps -> Verify with a
+// Every issue is Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify with a
 // proof trace (page -> observed -> exact change -> verify). Nothing here
 // invents content: suggestions reuse only facts already on the page
 // (title, description, headings, dates, authors) or mark the gap MANUAL.
+import { enrichIssueGuide } from './guide.mjs';
 import { parseHtml, decode, escapeHtml, progressBar } from './seo.mjs';
 import { SCHEMA_REQUIRED } from './crawl.mjs';
 
@@ -42,9 +43,9 @@ export function jaccard(a, b) {
   return inter / (a.size + b.size - inter || 1);
 }
 function makeIssue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
     proof: { page, check: id, severity, observed: evidence, recommendation: problem,
-      exactChange: solution, why, verify } };
+      exactChange: solution, why, verify } });
 }
 const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
 const sortIssues = issues => issues.sort((a, b) =>
@@ -1091,16 +1092,19 @@ export function frameworkFixPlan(pages, { framework = 'static', base = null,
 // ------------------------------------------------------------- renderers
 const csvCell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 export function renderIntelCsv(result) {
-  const head = 'section,check,severity,page,problem,evidence,why,solution,steps,verify';
-  const rows = (result.issues || []).map(i => [result.kind, i.id, i.severity, i.page,
-    i.problem, i.evidence, i.why, i.solution, (i.steps || []).join(' '), i.verify].map(csvCell).join(','));
+  const head = 'section,check,severity,page,problem,evidence,why,exact_solution,beginner_steps,code_example,code_language,solution,steps,verify';
+  const rows = (result.issues || []).map(i => { enrichIssueGuide(i); return [result.kind, i.id, i.severity, i.page,
+    i.problem, i.evidence, i.why, i.exactSolution,
+    i.beginnerSteps.map((s,n)=>`${n+1}. ${s}`).join('\n'), i.codeExample.code, i.codeExample.language,
+    i.solution, i.beginnerSteps.map((s,n)=>`${n+1}. ${s}`).join('\n'), i.verify].map(csvCell).join(','); });
   return [head, ...rows].join('\n') + '\n';
 }
 function issueMarkdown(i) {
+  enrichIssueGuide(i);
   return `### ${i.severity === 'critical' ? '🔴' : i.severity === 'high' ? '🟠' : '🟡'} ${i.id} — \`${i.page}\`\n\n` +
     `- **Problem:** ${i.problem}\n- **Evidence:** ${i.evidence}\n- **Why:** ${i.why}\n` +
-    `- **Solution** — copy-paste / do this:\n\n\`\`\`text\n${i.solution}\n\`\`\`\n` +
-    `- **Steps:**\n${(i.steps || []).map((s, n) => `  ${n + 1}. ${s}`).join('\n')}\n- **Verify:** ${i.verify}`;
+    `- **Exact Solution:** ${i.exactSolution}\n- **Code example:**\n\n\`\`\`${i.codeExample.language}\n${i.codeExample.code}\n\`\`\`\n` +
+    `- **A-to-Z beginner steps:**\n${i.beginnerSteps.map((s, n) => `  ${n + 1}. ${s}`).join('\n')}\n- **Verify:** ${i.verify}`;
 }
 export function renderIntelMarkdown(result, target = '') {
   const pct = Object.entries(result.summary || {})
@@ -1118,7 +1122,7 @@ export function renderIntelMarkdown(result, target = '') {
   return `# Mendserp ${result.title}${target ? ` — ${target}` : ''}\n\n` +
     `## Visual summary\n\n\`\`\`text\n${bars.join('\n')}\n\`\`\`\n\n${summaryLines}\n\n` +
     (tables ? tables + '\n\n' : '') +
-    `## Problem → Why → Solution → Steps → Verify\n\n${issues}\n\n` +
+    `## Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify\n\n${issues}\n\n` +
     `## Proof trace\n\nEvery issue above names its page and the exact observed value; ` +
     `the JSON report carries the same trace as \`proof\` (page → observed → exact change → verify) ` +
     `and the CSV report has one row per issue. A checklist result, not a ranking guarantee.\n`;
@@ -1129,18 +1133,18 @@ export function renderIntelHtmlSection(result, target = '') {
   const tables = (result.tables || []).map(t =>
     `<h2>${escapeHtml(t.title)}</h2><table><thead><tr>${t.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>` +
     `<tbody>${t.rows.slice(0, 100).map(r => '<tr>' + r.map(c => `<td>${escapeHtml(c ?? '')}</td>`).join('') + '</tr>').join('')}</tbody></table>`).join('');
-  const issues = result.issues?.length ? result.issues.map(i =>
-    `<div class="card"><h3>${escapeHtml(i.id)} — <code>${escapeHtml(i.page)}</code></h3>` +
+  const issues = result.issues?.length ? result.issues.map(i => { enrichIssueGuide(i); return `<div class="card"><h3>${escapeHtml(i.id)} — <code>${escapeHtml(i.page)}</code></h3>` +
     `<p><strong>Problem:</strong> ${escapeHtml(i.problem)}<br><span class="muted">Evidence: ${escapeHtml(i.evidence)}</span><br>` +
-    `<span class="muted">Why: ${escapeHtml(i.why)}</span></p><strong>Solution</strong><pre><code>${escapeHtml(i.solution)}</code></pre>` +
-    `<strong>Steps:</strong><ol>${(i.steps || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>` +
-    `<p><strong>Verify:</strong> ${escapeHtml(i.verify)}</p></div>`).join('')
+    `<span class="muted">Why: ${escapeHtml(i.why)}</span><br><strong>Exact Solution:</strong> ${escapeHtml(i.exactSolution)}</p>` +
+    `<strong>Code example:</strong><pre><code>${escapeHtml(i.codeExample.code)}</code></pre>` +
+    `<strong>A-to-Z beginner steps:</strong><ol>${i.beginnerSteps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>` +
+    `<p><strong>Verify:</strong> ${escapeHtml(i.verify)}</p></div>`; }).join('')
     : '<p>No issues found. 🎉</p>';
   return `<h1>Mendserp ${escapeHtml(result.title)}${target ? ` — ${escapeHtml(target)}` : ''}</h1>` +
     `<h2>Visual summary</h2><p>Health: <strong>${result.health}%</strong></p>` +
     `<div class="bar"><i style="width:${result.health}%"></i></div>` +
     `<table><tbody>${summary}</tbody></table>${tables}` +
-    `<h2>Problem → Why → Solution → Steps → Verify</h2>${issues}` +
+    `<h2>Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify</h2>${issues}` +
     `<p class="muted">Proof trace: every issue names its page and observed value; JSON carries it as <code>proof</code>, CSV as one row per issue. ` +
     `Generated by Mendserp v${INTEL_VERSION} — a checklist result, not a ranking guarantee.</p>`;
 }

@@ -4,7 +4,7 @@ Migration safety, accessibility/security/local/e-commerce depth, the 404
 monitor, AI prompt spot-checks, `llms.txt`, community plugins, client
 reports, i18n summaries, and Tier-D BYOK interfaces. Original
 implementation, zero dependencies. Every report opens with the visual
-percent summary, then **Problem → Why → Solution → Steps → Verify**
+percent summary, then **Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify**
 with a proof trace, in Markdown/HTML/JSON/CSV.
 
 ```bash

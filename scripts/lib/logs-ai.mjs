@@ -19,7 +19,8 @@
 //
 // Every analyzer returns the intel shape {kind,title,health,summary,
 // tables,issues,...} so Markdown/HTML/JSON/CSV renderers are shared, and
-// every issue is Problem -> Why -> Solution -> Steps -> Verify with proof.
+// every issue is Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify with proof.
+import { enrichIssueGuide } from './guide.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -36,9 +37,9 @@ export const LOGS_AI_VERSION = '1.2.0';
 const round1 = n => Math.round(n * 10) / 10;
 const pct = (a, b) => b ? round1(100 * a / b) : 0;
 function makeIssue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
     proof: { page, check: id, severity, observed: evidence, recommendation: problem,
-      exactChange: solution, why, verify } };
+      exactChange: solution, why, verify } });
 }
 const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
 const sortIssues = issues => issues.sort((a, b) =>
@@ -1224,7 +1225,7 @@ export function evaluateMonitor(baseline, current, { maxDrop = 5, failUnder = nu
     `Check "${r.check}" regressed pass -> fail on ${r.page}`,
     r.observed || `${r.page} ${r.check}: pass -> fail`,
     'A deploy or content change broke something that was previously fine.',
-    'Open the full audit report for this check: Problem -> Why -> Solution -> Steps -> Verify, apply the exact fix, re-audit.',
+    'Open the full audit report for this check: Problem -> Why -> Exact Solution -> A-to-Z beginner steps -> Code example -> Verify, apply the exact fix, re-audit.',
     ['Run the audit on the current site.', `Fix "${r.check}" on ${r.page}.`, 'Re-run monitor against the same baseline.'],
     'Monitor reports no regression for this check.'));
   if (!alert && !issues.length)

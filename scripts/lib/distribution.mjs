@@ -15,6 +15,7 @@
 //       DataForSEO, generic rank tracking. Dry-run plans by default,
 //       honest labels, no invented data — unconfigured means "not
 //       fetched", never a made-up number.
+import { enrichIssueGuide } from './guide.mjs';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { escapeHtml, progressBar, assertPublicUrl } from './seo.mjs';
@@ -26,9 +27,9 @@ const sortIssues = issues => issues.sort((a, b) =>
   sevRank[a.severity] - sevRank[b.severity] ||
   String(a.page).localeCompare(String(b.page)) || a.id.localeCompare(b.id));
 function makeIssue(id, severity, page, problem, evidence, why, solution, steps, verify) {
-  return { id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
+  return enrichIssueGuide({ id, severity, page, unit: page, problem, evidence, why, solution, steps, verify,
     proof: { page, check: id, severity, observed: evidence, recommendation: problem,
-      exactChange: solution, why, verify } };
+      exactChange: solution, why, verify } });
 }
 
 // Fixed provider endpoints are allowlisted by exact https host instead
@@ -333,16 +334,34 @@ export async function runPluginChecks(plugins, pages, { timeoutMs = 5000 } = {})
 
 // ------------------------------------------------- #30 client report
 export function jobList(result) {
-  const fixes = [...(result.topFixes || [])];
   const sevOf = c => c.severity || (c.weight >= 6 ? 'high' : c.weight >= 3 ? 'medium' : 'low');
-  fixes.sort((a, b) => sevRank[sevOf(a)] - sevRank[sevOf(b)] || (b.weight || 0) - (a.weight || 0));
+  const grouped = new Map();
+  const add = (raw, page) => {
+    if (!raw || (raw.status && raw.status !== 'fail' && raw.originalStatus !== 'fail')) return;
+    const c = enrichIssueGuide({ ...raw }, { page: page || raw.page || raw.url });
+    const cur = grouped.get(c.id) || { ...c, pages: 0, affectedPages: [] };
+    cur.pages += raw.pages && page === '(grouped)' ? raw.pages : 1;
+    cur.affectedPages.push(...(raw.affectedPages || [page || raw.page || raw.url || '(site-wide)']));
+    grouped.set(c.id, cur);
+  };
+  if (result.site) {
+    for (const pg of result.pages || []) for (const c of pg.checks || []) add(c, pg.path);
+    for (const c of result.siteChecks || []) add(c, '(site-wide)');
+  } else for (const c of result.checks || []) add(c, result.target || 'page');
+  for (const i of result.crawl?.issues || []) add(i, i.url);
+  for (const key of ['intel', 'logsAi', 'depth', 'keywords', 'suite'])
+    for (const i of result[key]?.issues || []) add(i, i.page || i.url || key);
+  if (result.renderDiff?.issue) add(result.renderDiff.issue, result.renderDiff.issue.page);
+  if (!grouped.size) for (const c of result.topFixes || []) add(c, '(grouped)');
+  const fixes = [...grouped.values()];
+  fixes.sort((a, b) => sevRank[sevOf(a)] - sevRank[sevOf(b)] || (b.weight || 0) - (a.weight || 0) || a.id.localeCompare(b.id));
   return fixes.map((c, i) => ({
     job: `JOB-${String(i + 1).padStart(3, '0')}`,
-    id: c.id, severity: sevOf(c), pages: c.pages || 1,
-    problem: c.problem || c.fix || c.detail || c.id,
-    why: c.why || '', solution: c.solution || c.fix || '',
-    steps: c.steps || [], verify: c.verify || 'Re-run the audit; this check passes.',
-    impact: c.impact || 'medium', effort: c.effort || 'manual',
+    id: c.id, severity: sevOf(c), pages: c.pages || 1, affectedPages: c.affectedPages,
+    problem: c.problem, why: c.why, exactSolution: c.exactSolution,
+    solution: c.solution, codeExample: c.codeExample,
+    beginnerSteps: c.beginnerSteps, steps: c.beginnerSteps, verify: c.verify,
+    guide: c.guide, impact: c.impact || 'medium', effort: c.effort || 'manual',
     evidence: c.evidence || c.detail || '',
   }));
 }
@@ -367,9 +386,9 @@ export function renderClientReport(result, { target = '', client = null, logo = 
     <h3>${j.job} — ${escapeHtml(j.id)} <span class="sev sev-${escapeHtml(j.severity)}">${escapeHtml(j.severity)}</span></h3>
     <p><strong>Problem:</strong> ${escapeHtml(j.problem)}<br>
     ${j.evidence ? `<span class="muted">Evidence: ${escapeHtml(j.evidence)}</span><br>` : ''}
-    <strong>Why it matters:</strong> ${escapeHtml(j.why)}</p>
-    <strong>Solution</strong><pre><code>${escapeHtml(j.solution)}</code></pre>
-    ${j.steps.length ? `<strong>Steps</strong><ol>${j.steps.map(s => `<li>${escapeHtml(String(s).replace(/`/g, ''))}</li>`).join('')}</ol>` : ''}
+    <strong>Why:</strong> ${escapeHtml(j.why)}<br><strong>Exact Solution:</strong> ${escapeHtml(j.exactSolution)}<br><span class="muted">Affected pages: ${escapeHtml((j.affectedPages || []).join(', '))}</span></p>
+    <strong>Code example</strong><pre><code>${escapeHtml(j.codeExample.code)}</code></pre>
+    <strong>A-to-Z beginner steps</strong><ol>${j.beginnerSteps.map(s => `<li>${escapeHtml(String(s).replace(/`/g, ''))}</li>`).join('')}</ol>
     <p><strong>Verify:</strong> ${escapeHtml(j.verify)}<br>
     <span class="muted">Owner: ____________ &nbsp; Done: ☐ &nbsp; Date: ____________</span></p></section>`).join('');
   const critical = (result.critical || []).length
@@ -424,7 +443,7 @@ ${engines ? `<h2>Per-engine readiness</h2><table><tbody>${engines}</tbody></tabl
 <h2>Job list (${jobs.length})</h2>
 <table><thead><tr><th>Job</th><th>Severity</th><th>Fix</th><th>Pages</th><th>Impact / effort</th><th>Done</th></tr></thead>
 <tbody>${jobRows || '<tr><td colspan="6">Nothing to fix. 🎉</td></tr>'}</tbody></table>
-<h2>Job details — Problem → Why → Solution → Steps → Verify</h2>
+<h2>Job details — Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify</h2>
 ${jobDetail || '<p>No jobs. 🎉</p>'}
 <footer><p class="muted">${escapeHtml(footer || 'Generated by Mendserp — open-source SEO audit that fixes itself (github.com/xenzite/mendserp).')}
 A score is a checklist result, not a ranking guarantee. Print this page or Save as PDF from your browser for a client-ready document.</p></footer>
@@ -440,6 +459,8 @@ export function renderClientMarkdown(result, { target = '', client = null, prepa
       .map(([k, v]) => `${k.padEnd(22).slice(0, 22)} ${progressBar(v)}`).join('\n') +
     `\n\`\`\`\n\n## Job list (${jobs.length})\n\n| Job | Severity | Fix | Pages | Done |\n|---|---|---|---|---|\n` +
     jobs.map(j => `| ${j.job} | ${j.severity} | ${j.id} — ${j.problem.replace(/\|/g, '\\|')} | ${j.pages} | ☐ |`).join('\n') +
+    `\n\n## Job details — Problem → Why → Exact Solution → A-to-Z beginner steps → Code example → Verify\n\n` +
+    jobs.map(j => `### ${j.job} — ${j.id}\n\n- **Problem:** ${j.problem}\n- **Evidence:** ${j.evidence} (affected pages: ${(j.affectedPages || []).join(', ')})\n- **Why:** ${j.why}\n- **Exact Solution:** ${j.exactSolution}\n- **Code example:**\n\n\`\`\`${j.codeExample.language}\n${j.codeExample.code}\n\`\`\`\n- **A-to-Z beginner steps:**\n${j.beginnerSteps.map((s, n) => `  ${n + 1}. ${s}`).join('\n')}\n- **Verify:** ${j.verify}`).join('\n\n') +
     `\n\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee. ` +
     `Use --client-report report.html for the print/PDF-ready version with logo._\n`;
 }
