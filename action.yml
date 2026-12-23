@@ -1,8 +1,5 @@
 name: Mendserp SEO Audit
-description: >-
-  Zero-dependency SEO audit with safe-fix guidance: score gate, baseline
-  regression check, PR comment, SARIF for code scanning, and report
-  artifacts. Honours mendserp.config.json.
+description: Zero-dependency SEO audit with safe-fix guidance, score gate, baseline check, PR comment, and SARIF.
 author: Manjorul Islam Rifat (xenzite)
 branding:
   icon: search
