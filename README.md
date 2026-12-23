@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.svg" alt="Mendserp logo" width="140" height="140"/>
+
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:1e023f,50:32016e,100:3d0185&height=220&section=header&text=MENDSERP&fontSize=72&fontColor=f5f4fc&fontAlignY=38&desc=SEO%20audit%20that%20fixes%20itself&descSize=20&descColor=ddd7f9&descAlignY=58&animation=fadeIn" alt="Mendserp — SEO audit that fixes itself" width="100%"/>
 
 <a href="https://github.com/xenzite/mendserp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Poppins&weight=700&size=24&duration=2600&pause=900&color=DDD7F9&center=true&vCenter=true&width=720&lines=Audit.+Fix.+Verify.;Inside+any+AI+coding+agent;Every+search+engine.+AI+answers+too.;Zero+setup.+Zero+API+keys."><img src="https://readme-typing-svg.demolab.com?font=Poppins&weight=700&size=24&duration=2600&pause=900&color=3D0185&center=true&vCenter=true&width=720&lines=Audit.+Fix.+Verify.;Inside+any+AI+coding+agent;Every+search+engine.+AI+answers+too.;Zero+setup.+Zero+API+keys." alt="Audit. Fix. Verify. — inside any AI coding agent"/></picture></a>

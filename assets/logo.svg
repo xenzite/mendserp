@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Mendserp logo">
+  <rect x="28" y="28" width="968" height="968" rx="220" fill="#4c1d95" stroke="#a78bfa" stroke-width="28"/>
+  <path d="M200 720 V260 Q200 205 255 205 Q285 205 310 232 L512 450 L714 232 Q739 205 769 205 Q824 205 824 260 V720 H728 V350 L512 565 L296 350 V720 Z" fill="#ffffff"/>
+  <rect x="205" y="780" width="82" height="95" fill="#fbbf24"/>
+  <rect x="471" y="715" width="82" height="160" fill="#fbbf24"/>
+  <rect x="737" y="625" width="82" height="250" fill="#fbbf24"/>
+</svg>
