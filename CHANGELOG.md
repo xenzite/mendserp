@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-23
+
+Workflow release. Original implementation, zero dependencies stay zero.
+
+- **MCP server (#6):** `node scripts/mcp.mjs` (or `npx mendserp mcp`) — Model Context Protocol over stdio (newline-delimited JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`) for any MCP client (Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini CLI; per-client setup in docs/MCP.md). Tools: `audit` (URL/file/folder, config-aware, clean JSON + top fixes), `fix-plan` (dry-run only — never writes over MCP; applying stays a human-approved CLI step), `drift` (paths or inline objects), `crawl` (BFS, SSRF guard on), `intel` (graph/content/images/fix-plan). Tool failures are MCP `isError` results; unknown tools/methods are JSON-RPC errors.
+- **GitHub Action + PR comment + SARIF (#7):** composite `action.yml` (target/base-url/fail-under/baseline/config/crawl inputs, `score`+`gate` outputs) — score/baseline gate, update-in-place PR summary comment (marker-tagged, never spammed), SARIF 2.1.0 upload to code scanning, Markdown/HTML/JSON/SARIF artifacts, job summary; the job fails after evidence is posted. `examples/github-action.yml` rewritten to use the action; this repo dogfoods it in `.github/workflows/seo-audit.yml`. CLI flags `--sarif report.sarif` and `--pr-comment comment.md` produce the same outputs anywhere; suppressed checks carry SARIF suppression justifications. Validated locally (YAML structure, simulated action step, SARIF structure) — live GitHub run happens on push; Marketplace listing/tagging is an owner step.
+- **npm `npx mendserp` + project config (#8):** `bin/mendserp.mjs` bin entry (audit/fix/drift/intel/mcp/benchmark/proof/indexnow + audit shorthand), package `files` whitelist, `exports` map, keywords/homepage/repository metadata, `prepublishOnly` tests. Publishing to npm is an owner step — not done here. `mendserp.config.json` (auto-discovered next to the target or in the cwd; `--config`/`--no-config`): ignore globs (folder audits + crawl paths), suppressions with required written reasons (shown in every report as suppressed, excluded from score/top-fixes/critical cap, original status kept), weight overrides 0-20, and simple custom checks (require/forbid text or regex, require-meta, require-schema-type, min/max words, optional path glob). Strict validation — invalid config exits 2 with a readable list. Guide: docs/CONFIG.md, example: examples/mendserp.config.json.
+- **Deterministic proof/benchmark suite (#9):** frozen golden fixtures (Next.js SSR, Astro, WordPress, SPA shell, ecommerce, local business) with expectations in `test/golden/expected.json`; `node scripts/benchmark.mjs --proof [--runs 3] [--json]` audits each repeatedly and proves score stability, exact failed-check sets, false-positive/false-negative counts (0/0) and pages/sec, exiting 1 on any mismatch. Throughput benchmark gains `--json`.
+- `--out` now writes the Markdown report in `--ci`/`--json` modes too (the Action needs the artifact while stdout stays clean JSON).
+- Version 1.1.0 across package.json, plugin.json and the Python edition (workflow features are Node-edition). Tests: Node 58, Python 16.
+
 ## 1.0.0 — 2026-12-23
 
 Graph + Fix release. Original implementation, zero dependencies stay zero.

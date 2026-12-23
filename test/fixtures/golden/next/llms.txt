@@ -1,0 +1,6 @@
+# Next Fixture
+
+> Deterministic proof fixture.
+
+## Pages
+- [Home](https://next.example.com/)

@@ -9,6 +9,26 @@ cd mendserp
 
 Then use it with your tool of choice — every route runs the same `scripts/audit.mjs` and `scripts/fix.mjs`, guided by the same `skills/*/SKILL.md`.
 
+## npm / npx (v1.1)
+
+The package is `mendserp` with a `mendserp` bin entry (zero dependencies):
+
+```bash
+npx mendserp audit ./dist --base https://example.com
+npx mendserp ./dist --base https://example.com   # shorthand for audit
+npx mendserp fix ./dist --base https://example.com
+npx mendserp mcp                                  # MCP server for AI clients
+```
+
+Until the owner publishes the npm package, use the clone route below —
+every command works identically via `node bin/mendserp.mjs …`.
+
+## MCP server (any MCP client)
+
+Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini CLI — one stdio
+server, tools `audit` / `fix-plan` / `drift` / `crawl` / `intel`.
+Per-client configuration: [MCP.md](MCP.md).
+
 ## Plain CLI (any AI, or a human)
 
 ```bash
@@ -51,7 +71,11 @@ Clone the repo into your project; Windsurf reads `.windsurf/rules/mendserp.md`, 
 
 ## GitHub Actions (CI)
 
-Copy [examples/github-action.yml](../examples/github-action.yml) into your repository as `.github/workflows/seo-audit.yml`, set `SITE_DIR`, `BASE_URL` and `MIN_SCORE`, and every push gets an SEO audit with Markdown/HTML/JSON reports uploaded as artifacts.
+Use the composite action (`uses: xenzite/mendserp@main`, pin a tag once
+released) or copy [examples/github-action.yml](../examples/github-action.yml)
+into your repository as `.github/workflows/seo-audit.yml`. Score/baseline
+gate, PR summary comment, SARIF for code scanning, report artifacts.
+Full reference: [GITHUB-ACTION.md](GITHUB-ACTION.md).
 
 ## Specialist agents (25)
 

@@ -1,17 +1,20 @@
-# Example: audit your site with Mendserp on every push.
+# Example: audit your site with Mendserp on every push and pull request.
 # Copy this file to .github/workflows/seo-audit.yml in YOUR repository,
-# then set SITE_DIR to your built site folder (for example ".", "dist" or "public")
-# and BASE_URL to your real site URL.
+# then set target to your built site folder (".", "dist", "public", ...)
+# or a live URL, and base-url to your real site URL.
+#
+# Pin a released version/tag once one exists (for example @v1.1.0);
+# @main always tracks the latest Mendserp.
 name: SEO audit
 
 on:
   push:
   pull_request:
 
-env:
-  SITE_DIR: .
-  BASE_URL: https://example.com
-  MIN_SCORE: 70
+permissions:
+  contents: read
+  pull-requests: write # PR summary comment
+  security-events: write # SARIF upload to code scanning
 
 jobs:
   seo-audit:
@@ -19,31 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      # Build your site first if needed, for example:
+      # - run: npm ci && npm run build
+
+      - name: Mendserp SEO audit
+        id: mendserp
+        uses: xenzite/mendserp@main
         with:
-          node-version: 20
+          target: dist
+          base-url: https://example.com
+          fail-under: "80"
+          # baseline: mendserp-baseline.json # fail on any regression vs baseline
+          # config: mendserp.config.json    # ignore/suppress/weights/custom checks
+          upload-sarif: "true"
+          pr-comment: "true"
 
-      - name: Get Mendserp
-        run: git clone --depth 1 https://github.com/xenzite/mendserp "$RUNNER_TEMP/mendserp"
-
-      - name: Run SEO audit
-        run: |
-          node "$RUNNER_TEMP/mendserp/scripts/audit.mjs" "$SITE_DIR" \
-            --base "$BASE_URL" --out seo-report.md --html seo-report.html --json \
-            | tee seo-report.json
-
-      - name: Upload reports
+      - name: Show score
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: seo-report
-          path: |
-            seo-report.md
-            seo-report.html
-            seo-report.json
-
-      - name: Fail if score is below the minimum
-        run: |
-          score=$(node -e "console.log(JSON.parse(require('fs').readFileSync('seo-report.json','utf8')).score)")
-          echo "Mendserp score: $score/100 (minimum $MIN_SCORE)"
-          test "$score" -ge "$MIN_SCORE"
+        run: echo "Mendserp score ${{ steps.mendserp.outputs.score }}/100 (gate ${{ steps.mendserp.outputs.gate }})"

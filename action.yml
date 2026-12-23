@@ -1,0 +1,166 @@
+name: Mendserp SEO Audit
+description: >-
+  Zero-dependency SEO audit with safe-fix guidance: score gate, baseline
+  regression check, PR comment, SARIF for code scanning, and report
+  artifacts. Honours mendserp.config.json.
+author: Manjorul Islam Rifat (xenzite)
+branding:
+  icon: search
+  color: purple
+
+inputs:
+  target:
+    description: URL, HTML file, or site folder to audit (for example ".", "dist", "https://example.com")
+    required: false
+    default: "."
+  base-url:
+    description: Production base URL for local targets (enables canonical-match and HTTPS checks)
+    required: false
+    default: ""
+  fail-under:
+    description: Fail the job when the score is below this number (0-100). Empty = no score gate
+    required: false
+    default: ""
+  baseline:
+    description: Path to a saved baseline audit JSON; any regressed check fails the job
+    required: false
+    default: ""
+  config:
+    description: Path to mendserp.config.json (default auto-discovers next to the target / in the workspace)
+    required: false
+    default: ""
+  crawl:
+    description: For URL targets, follow internal links (BFS crawl) instead of auditing one page
+    required: false
+    default: "false"
+  max-pages:
+    description: Crawl page cap when crawl is true
+    required: false
+    default: "100"
+  sarif-file:
+    description: SARIF report path to write (empty disables SARIF)
+    required: false
+    default: mendserp.sarif
+  upload-sarif:
+    description: Upload the SARIF file to GitHub code scanning (needs security-events write permission)
+    required: false
+    default: "false"
+  pr-comment:
+    description: Post/update a Mendserp summary comment on pull requests (needs pull-requests write permission)
+    required: false
+    default: "true"
+  upload-artifacts:
+    description: Upload Markdown/HTML/JSON/SARIF reports as a workflow artifact
+    required: false
+    default: "true"
+  node-version:
+    description: Node.js version to run Mendserp with (20 or newer)
+    required: false
+    default: "20"
+  github-token:
+    description: Token for the PR comment
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: Mendserp score, 0-100
+    value: ${{ steps.audit.outputs.score }}
+  gate:
+    description: '"pass" when the CI gate passed, "fail" otherwise'
+    value: ${{ steps.audit.outputs.gate }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run Mendserp audit
+      id: audit
+      shell: bash
+      env:
+        MENDSERP_ACTION_PATH: ${{ github.action_path }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_CRAWL: ${{ inputs.crawl }}
+        INPUT_MAX_PAGES: ${{ inputs.max-pages }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        set -uo pipefail
+        args=("$INPUT_TARGET" --ci --out mendserp-report.md --html mendserp-report.html --pr-comment mendserp-pr-comment.md)
+        [ -n "$INPUT_BASE_URL" ] && args+=(--base "$INPUT_BASE_URL")
+        [ -n "$INPUT_FAIL_UNDER" ] && args+=(--fail-under "$INPUT_FAIL_UNDER")
+        [ -n "$INPUT_BASELINE" ] && args+=(--baseline "$INPUT_BASELINE")
+        [ -n "$INPUT_CONFIG" ] && args+=(--config "$INPUT_CONFIG")
+        [ -n "$INPUT_SARIF_FILE" ] && args+=(--sarif "$INPUT_SARIF_FILE")
+        if [ "$INPUT_CRAWL" = "true" ]; then args+=(--crawl --max-pages "$INPUT_MAX_PAGES"); fi
+        set +e
+        node "$MENDSERP_ACTION_PATH/scripts/audit.mjs" "${args[@]}" > mendserp-report.json
+        code=$?
+        set -e
+        score="$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('mendserp-report.json','utf8')).score)}catch{console.log('')}" 2>/dev/null || true)"
+        echo "score=$score" >> "$GITHUB_OUTPUT"
+        if [ "$code" -eq 0 ]; then echo "gate=pass" >> "$GITHUB_OUTPUT"; else echo "gate=fail" >> "$GITHUB_OUTPUT"; fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "Mendserp score: ${score:-unknown}/100 (audit exit code $code)"
+        if [ -f mendserp-pr-comment.md ]; then cat mendserp-pr-comment.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+    - name: Upload Mendserp reports
+      if: ${{ always() && inputs.upload-artifacts == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: mendserp-report
+        path: |
+          mendserp-report.md
+          mendserp-report.html
+          mendserp-report.json
+          mendserp-pr-comment.md
+          ${{ inputs.sarif-file }}
+        if-no-files-found: ignore
+
+    - name: Upload SARIF to code scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && inputs.sarif-file != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: mendserp
+
+    - name: Comment on pull request
+      if: ${{ always() && inputs.pr-comment == 'true' && github.event_name == 'pull_request' }}
+      uses: actions/github-script@v7
+      env:
+        COMMENT_FILE: mendserp-pr-comment.md
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          if (!fs.existsSync(process.env.COMMENT_FILE)) {
+            core.warning('Mendserp PR comment file not found; skipping comment.');
+            return;
+          }
+          const body = fs.readFileSync(process.env.COMMENT_FILE, 'utf8');
+          const marker = '<!-- mendserp-pr-comment -->';
+          const { owner, repo } = context.repo;
+          const issue_number = context.payload.pull_request.number;
+          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+          const existing = comments.find(c => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          }
+
+    - name: Fail when the Mendserp gate failed
+      if: ${{ steps.audit.outputs.gate == 'fail' }}
+      shell: bash
+      env:
+        SCORE: ${{ steps.audit.outputs.score }}
+      run: |
+        echo "::error::Mendserp gate failed (score ${SCORE:-unknown}/100). See the PR comment, job summary, or mendserp-report artifact for the failed checks and exact fixes."
+        exit 1

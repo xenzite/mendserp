@@ -52,6 +52,10 @@ Options:
 | `--intel` | v1.0 Graph+Fix intelligence for a local folder: link graph, content, images, framework fix plan appended to MD/HTML/CSV/JSON (score unchanged). See [GRAPH-FIX.md](GRAPH-FIX.md) |
 | `--map link-map.html` | With `--intel`: also write the standalone visual link map |
 | `--framework next` | With `--intel`: force the framework fix plan (next/astro/wordpress/shopify/hugo/static; default auto-detect) |
+| `--config mendserp.config.json` | Project config path (default auto-discovers next to the target, or in the cwd for URL targets): ignore globs, suppressions with reasons, weight overrides, custom checks. See [CONFIG.md](CONFIG.md) |
+| `--no-config` | Skip config discovery for this run |
+| `--sarif report.sarif` | Also write a SARIF 2.1.0 report for GitHub code scanning (see [GITHUB-ACTION.md](GITHUB-ACTION.md)) |
+| `--pr-comment comment.md` | Also write compact PR-comment Markdown (score bars, gate verdict, top fixes) |
 
 Examples:
 
@@ -225,14 +229,44 @@ node scripts/indexnow.mjs https://example.com/changed-page --key YOUR_KEY --writ
 - Ping only URLs that actually changed. Acceptance is not indexing, and
   indexing is not ranking.
 
-## Benchmark — `scripts/benchmark.mjs`
+## MCP server — `scripts/mcp.mjs` (v1.1)
 
 ```bash
-node scripts/benchmark.mjs [--iterations 2000]
+node scripts/mcp.mjs   # or: npx mendserp mcp
 ```
 
-Times the local audit engine on synthetic pages. Useful when contributing;
-not needed for normal SEO work.
+Model Context Protocol over stdio (newline-delimited JSON-RPC 2.0) for any
+MCP client — Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini CLI.
+Tools: `audit`, `fix-plan` (dry-run only, never writes), `drift`, `crawl`,
+`intel`. Per-client setup: [MCP.md](MCP.md).
+
+## GitHub Action, SARIF, PR comments (v1.1)
+
+The composite action in `action.yml` audits on push/PR with a score/
+baseline gate, an update-in-place PR comment, SARIF upload to code
+scanning, and report artifacts. Copy `examples/github-action.yml` to get
+started; full reference: [GITHUB-ACTION.md](GITHUB-ACTION.md). The same
+outputs are available from the CLI with `--sarif` and `--pr-comment`.
+
+## Project config — `mendserp.config.json` (v1.1)
+
+Ignore globs, suppressions (written reason required, still shown in
+reports), weight overrides, and simple custom checks
+(require/forbid text, meta, schema type, word bounds). Full reference:
+[CONFIG.md](CONFIG.md).
+
+## Benchmark + proof suite — `scripts/benchmark.mjs`
+
+```bash
+node scripts/benchmark.mjs [--iterations 2000] [--json]  # throughput, pages/sec
+node scripts/benchmark.mjs --proof [--runs 3] [--json]   # deterministic golden suite
+```
+
+`--proof` audits frozen golden fixtures (Next.js, Astro, WordPress, SPA
+shell, ecommerce, local business) several times and proves score
+stability, exact failed-check sets vs `test/golden/expected.json`, zero
+false positives/negatives, and throughput. Exit `1` when the engine no
+longer matches the golden expectations.
 
 ## Python edition — `python/mendserp.py`
 
@@ -259,6 +293,8 @@ npm run fix -- ./dist --base https://example.com        # dry-run
 npm run intel -- all ./dist --base https://example.com  # Graph+Fix intelligence
 npm test                                                 # node --test
 npm run benchmark
+npm run proof    # deterministic golden-fixture proof suite
+npm run mcp      # MCP stdio server
 ```
 
 ## Skills (for AI coding agents)

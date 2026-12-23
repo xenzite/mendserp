@@ -1,0 +1,6 @@
+# Local Fixture
+
+> Deterministic proof fixture.
+
+## Pages
+- [Home](https://local.example.com/)

@@ -6,11 +6,13 @@ import { crawlSite } from './lib/crawl.mjs';
 import { renderWithChrome, diffRendered, renderDiffMarkdown, renderDiffHtml } from './lib/render.mjs';
 import { buildLinkGraph, analyzeContent, analyzeImages, frameworkFixPlan, combineIntel, renderIntelMarkdown, renderIntelHtmlSection, renderIntelCsv } from './lib/intel.mjs';
 import { loadPages, detectForDir } from './lib/load-pages.mjs';
+import { loadConfig, configDirForTarget } from './lib/config.mjs';
+import { renderSarif, renderPrComment } from './lib/workflow.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
-if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]]');process.exit(2);}
+if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
 // fallback that crawls more (or faster) than the user asked.
 const numFlag=(name,def,{min,max}={})=>{
@@ -35,6 +37,15 @@ const base=flagVal('--base');
 // --allow-private is only for auditing your OWN local dev server.
 const allowPrivate=args.includes('--allow-private');
 const isUrl=/^https?:\/\//.test(target);
+// v1.1 project config: mendserp.config.json next to the target (or in the
+// cwd for URL targets), --config to point elsewhere, --no-config to skip.
+// Invalid config is a usage error (exit 2), never silently ignored.
+let config=null,configPath=null;
+if(!args.includes('--no-config')){
+  try{({config,path:configPath}=await loadConfig({explicit:flagVal('--config'),targetDir:await configDirForTarget(target)}));}
+  catch(e){console.error(e.message);process.exit(2);}
+  if(configPath)console.error(`Using config: ${configPath}`);
+}
 const crawl=isUrl&&(args.includes('--crawl')||flagVal('--max-pages')!=null);
 let result, servedHtml=null, renderTarget=target;
 if(crawl){
@@ -48,14 +59,14 @@ if(crawl){
     timeoutMs:numFlag('--timeout',10000,{min:100,max:120000}),
     maxBytes:Math.floor(numFlag('--max-bytes',2*1024*1024,{min:1024,max:64*1024*1024})),
     respectRobots:!args.includes('--ignore-robots'),
-    allowPrivate});
+    allowPrivate,config});
 }else if(!isUrl&&(await stat(target)).isDirectory()){
-  result=await auditSite(target,{base});
+  result=await auditSite(target,{base,config});
   renderTarget=join(target,'index.html');
 }else{
   const data=await loadTarget(target,{allowPrivate});
   servedHtml=data.html;
-  result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null});
+  result=auditHtml(data.html,{...data,url:data.url||(base?base.replace(/\/$/,'')+'/':null),target,base,fixTarget:data.dir||null,config});
 }
 // v1.0 Graph+Fix intelligence (--intel): link graph, content, images and
 // framework fix plan for a local site folder, appended to every report
@@ -101,17 +112,35 @@ if(ci||baselinePath||failUnder!=null){
   gate=evaluateGate(result,target,{failUnder,baseline,
     failOnCritical:ci&&!baselinePath&&failUnder==null});
 }
-if(ci){
-  console.log(JSON.stringify(cleanJsonReport(result,target,gate),null,2));
-}else if(args.includes('--json')){
-  console.log(JSON.stringify({target,...result},null,2));
-}else{
-  let report=renderReport(result,target,flagVal('--lang')||'en');
+// v1.1 workflow outputs: SARIF for GitHub code scanning, PR-comment
+// Markdown for the Action. Written regardless of stdout format; the gate
+// verdict (when any) is embedded in the comment.
+const sarifOut=flagVal('--sarif');
+if(sarifOut){await writeFile(sarifOut,JSON.stringify(renderSarif(result,target),null,2)+'\n');console.error(`SARIF report written to ${sarifOut}`);}
+const prCommentOut=flagVal('--pr-comment');
+if(prCommentOut){await writeFile(prCommentOut,renderPrComment(result,target,{gate}));console.error(`PR comment written to ${prCommentOut}`);}
+// --out writes the Markdown report in every mode (the GitHub Action runs
+// --ci for clean JSON on stdout and still needs the .md artifact); in
+// --ci/--json modes the note goes to stderr so stdout stays parseable.
+const out=flagVal('--out');
+let report=null;
+if(out||(!ci&&!args.includes('--json'))){
+  report=renderReport(result,target,flagVal('--lang')||'en');
   if(result.intel)report+=`\n${renderIntelMarkdown(result.intel,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
-  const out=flagVal('--out');
-  if(out){await writeFile(out,report);console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);}
-  else{console.log(report);if(htmlOut)console.log(`HTML report written to ${htmlOut}`);}
+  if(out)await writeFile(out,report);
+}
+if(ci){
+  console.log(JSON.stringify(cleanJsonReport(result,target,gate),null,2));
+  if(out)console.error(`Score ${result.score}/100 — report written to ${out}`);
+}else if(args.includes('--json')){
+  console.log(JSON.stringify({target,...result},null,2));
+  if(out)console.error(`Score ${result.score}/100 — report written to ${out}`);
+}else if(out){
+  console.log(`Score ${result.score}/100 — report written to ${out}${htmlOut?`, HTML report written to ${htmlOut}`:''}`);
+}else{
+  console.log(report);
+  if(htmlOut)console.log(`HTML report written to ${htmlOut}`);
 }
 if(gate&&!gate.ok){
   // Reasons go to stderr so --ci stdout stays parseable JSON.

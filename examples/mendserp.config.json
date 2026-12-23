@@ -1,0 +1,13 @@
+{
+  "ignore": ["drafts/**", "**/*.draft.html"],
+  "suppress": [
+    { "check": "llms-txt", "reason": "Decided against llms.txt for this site" },
+    { "check": "word-count", "path": "legal/**", "reason": "Short legal pages are intentional" }
+  ],
+  "weights": { "title": 12, "twitter-card": 0 },
+  "customChecks": [
+    { "id": "privacy-link", "description": "Every page links the privacy policy", "type": "require-text", "pattern": "/privacy", "weight": 3 },
+    { "id": "no-lorem", "description": "No placeholder copy ships", "type": "forbid-text", "pattern": "lorem ipsum" },
+    { "id": "product-schema", "description": "Product pages carry Product schema", "type": "require-schema-type", "pattern": "Product", "path": "products/**" }
+  ]
+}

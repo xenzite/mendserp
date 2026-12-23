@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://next.example.com/sitemap.xml

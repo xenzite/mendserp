@@ -27,6 +27,7 @@ import { auditHtml, parseHtml, safeFetch, makeRateLimiter, blockedCrawlers,
   SEARCH_CRAWLERS, AI_CRAWLERS, attachSolutions, attachProof, enrichFix,
   rankingReadiness, engineReadiness, criticalSummary, CRITICAL_SCORE_CAP,
   decode } from './seo.mjs';
+import { applyConfigToChecks, isIgnored, scoreOf } from './config.mjs';
 
 export const CRAWL_UA_TOKEN = 'mendserp';
 
@@ -302,7 +303,7 @@ function makeIssue(id, severity, url, problem, evidence, origin) {
 export async function crawlSite(startUrl, {
   maxPages = 100, maxDepth = 5, concurrency = 4, delayMs = 100,
   timeoutMs = 10000, maxBytes = 2 * 1024 * 1024, respectRobots = true,
-  allowPrivate = false, fetchImpl = globalThis.fetch, lookupImpl = null,
+  allowPrivate = false, fetchImpl = globalThis.fetch, lookupImpl = null, config = null,
 } = {}) {
   const start = normalizeUrl(startUrl);
   if (!start) throw new Error(`Not a valid http(s) URL: ${startUrl}`);
@@ -358,9 +359,16 @@ export async function crawlSite(startUrl, {
   // 3. BFS: start URL (depth 0) + sitemap seeds (depth 1 unless home),
   //    then internal links level by level.
   const queue = [], queued = new Map(); // url -> {depth, source}
+  const ignoredUrls = [];
   const enqueue = (url, depth, source) => {
     const norm = normalizeUrl(url);
     if (!norm || !sameOrigin(norm, origin) || !looksLikePage(norm)) return false;
+    // v1.1 config ignore globs match the URL path ("/drafts/**" or
+    // "drafts/**"). The start URL itself is always crawled.
+    if (config && norm !== start && isIgnored(config, new URL(norm).pathname)) {
+      if (!ignoredUrls.includes(norm)) ignoredUrls.push(norm);
+      return false;
+    }
     const prev = queued.get(norm);
     if (prev) { if (depth < prev.depth) { prev.depth = depth; prev.source = source; } return false; }
     if (queued.size >= maxPages) return false;
@@ -411,7 +419,7 @@ export async function crawlSite(startUrl, {
       rec.canonical = parsed.canonical ? normalizeUrl(parsed.canonical, res.finalUrl) : null;
       rec.schema = validateSchema(res.body, url);
       const audit = auditHtml(res.body, { robotsTxt, sitemap: sitemapText, llmsTxt,
-        url: res.finalUrl, target: start, base: origin, xRobotsTag: res.xRobotsTag });
+        url: res.finalUrl, target: start, base: origin, xRobotsTag: res.xRobotsTag, config });
       rec.audit = { score: audit.score, checks: audit.checks, topFixes: audit.topFixes,
         hreflangs: parsed.hreflangs, title: parsed.title, description: parsed.description };
       // Verify canonical targets too (same origin only): a chain/loop/bad
@@ -571,7 +579,7 @@ export async function crawlSite(startUrl, {
   const duplicateTitles = dupes('title'), duplicateDescriptions = dupes('description');
   const brokenLinks = issues.filter(i => i.id === 'broken-internal-link')
     .flatMap(i => (linkSources.get(i.url) || []).map(src => ({ page: src, href: i.url })));
-  const siteChecks = [
+  let siteChecks = [
     siteCheck('crawl-status', 8, byCheck('crawl-status'),
       `all ${records.size} crawled URLs fetched without HTTP errors`,
       'Restore error pages (200) or 301 them to the closest live page; update internal links and the sitemap.'),
@@ -612,14 +620,13 @@ export async function crawlSite(startUrl, {
       detail: brokenLinks.length ? brokenLinks.slice(0, 5).map(b => `${b.page} -> ${b.href}`).join('; ') : 'all internal links resolve',
       fix: 'Fix or remove internal links that point to pages that do not exist.' },
   ];
-  for (const c of siteChecks) c.evidence = `crawl of ${origin} (${records.size} URLs) — observed: ${c.detail}`;
+  if (config) siteChecks = applyConfigToChecks(siteChecks, config, { pagePath: '(site-wide)', custom: false });
+  for (const c of siteChecks) if (!c.evidence) c.evidence = `crawl of ${origin} (${records.size} URLs) — observed: ${c.detail}`;
   attachSolutions(siteChecks, { base: origin, target: start });
   attachProof(siteChecks, '(site-wide)');
 
   const avg = pages.length ? pages.reduce((a, p) => a + p.score, 0) / pages.length : 0;
-  const siteGot = siteChecks.filter(c => c.status === 'pass').reduce((a, c) => a + c.weight, 0);
-  const siteTotal = siteChecks.reduce((a, c) => a + c.weight, 0);
-  const rawScore = Math.round(avg * 0.85 + (siteTotal ? siteGot / siteTotal * 100 : 100) * 0.15);
+  const rawScore = Math.round(avg * 0.85 + scoreOf(siteChecks) * 0.15);
   const critical = criticalSummary(pages, siteChecks);
   const score = critical.length ? Math.min(rawScore, CRITICAL_SCORE_CAP) : rawScore;
   const fixCounts = new Map();
@@ -660,7 +667,7 @@ export async function crawlSite(startUrl, {
     pageCount: pages.length, totalPages: recList.length, capped: summary.truncated,
     readiness: rankingReadiness(allChecks), engines: engineReadiness(allChecks),
     pages, siteChecks, duplicateTitles, duplicateDescriptions, brokenLinks,
-    topFixes, checks: siteChecks,
+    topFixes, checks: siteChecks, ignoredPages: ignoredUrls,
     crawl: { health, summary, urls, issues,
       options: { maxPages, maxDepth, concurrency, delayMs: effectiveDelay,
         timeoutMs, maxBytes, respectRobots, allowPrivate },

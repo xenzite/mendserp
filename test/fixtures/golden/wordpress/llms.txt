@@ -1,0 +1,6 @@
+# Wordpress Fixture
+
+> Deterministic proof fixture.
+
+## Pages
+- [Home](https://wp.example.com/)

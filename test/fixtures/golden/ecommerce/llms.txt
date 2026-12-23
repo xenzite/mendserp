@@ -1,0 +1,6 @@
+# Ecommerce Fixture
+
+> Deterministic proof fixture.
+
+## Pages
+- [Home](https://shop.example.com/)

@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, dirname, basename, relative, resolve, sep } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { applyConfigToChecks, isIgnored, scoreOf, scoredChecks } from './config.mjs';
 
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -699,8 +700,8 @@ export function hreflangReciprocal(pages){
   return {hasHreflang,hasXDefault,issues,unverified};
 }
 
-export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null,xRobotsTag=null}={}){
-  const p=parseHtml(html); const checks=[];
+export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=null,pagePath=null,fileSet=null,target=null,base=null,fixTarget=null,xRobotsTag=null,config=null}={}){
+  const p=parseHtml(html); let checks=[];
   checks.push(C('title',8,!!p.title,p.title?`"${p.title}"`:'missing','Write a unique, descriptive title.'));
   checks.push(C('title-length',3,!!p.title&&p.title.length>=10&&p.title.length<=60,p.title?`${p.title.length} chars (aim 10-60)`:'missing','Keep the title between 10 and 60 characters so it is not cut off in search results.'));
   checks.push(C('meta-description',8,!!p.description,p.description?'present':'missing','Write a meta description that sells the click.'));
@@ -772,11 +773,14 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   const jsShell=detectJsShell(p);
   checks.push(C('js-rendering',6,!jsShell.shell,jsShell.evidence,
     'Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell.'));
-  for(const c of checks)c.evidence=`${url||pagePath||target||'page'} — observed: ${c.detail}`;
+  // v1.1 project config: weight overrides, custom checks, suppressions.
+  // Suppressed checks stay visible (status "suppressed" + written reason)
+  // but leave the score denominator.
+  if(config)checks=applyConfigToChecks(checks,config,{pagePath:pagePath||(()=>{try{return url?new URL(url).pathname.replace(/^\//,''):null;}catch{return null;}})(),html,parsed:p});
+  for(const c of checks)if(!c.evidence)c.evidence=`${url||pagePath||target||'page'} — observed: ${c.detail}`;
   attachSolutions(checks,{p,url,target:target||url,base,fixTarget,broken});
   attachProof(checks,pagePath||url||target||'page');
-  const total=checks.reduce((a,c)=>a+c.weight,0), got=checks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
-  return {score:Math.min(Math.round(got/total*100),checks.some(c=>c.status==='fail'&&c.severity==='critical')?CRITICAL_SCORE_CAP:100),parsed:p,checks,critical:checks.filter(c=>c.status==='fail'&&c.severity==='critical'),brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
+  return {score:Math.min(scoreOf(checks),checks.some(c=>c.status==='fail'&&c.severity==='critical')?CRITICAL_SCORE_CAP:100),parsed:p,checks,critical:checks.filter(c=>c.status==='fail'&&c.severity==='critical'),brokenLinks:broken,readiness:rankingReadiness(checks),engines:engineReadiness(checks),
     topFixes:checks.filter(c=>c.status==='fail').sort((a,b)=>b.weight-a.weight).slice(0,10).map(enrichFix)};
 }
 
@@ -808,7 +812,7 @@ export const ENGINE_GROUPS={
 function groupScores(checks,groups){
   const out={};
   for(const [name,ids] of Object.entries(groups)){
-    const rel=checks.filter(c=>ids.includes(c.id));
+    const rel=scoredChecks(checks).filter(c=>ids.includes(c.id));
     const total=rel.reduce((a,c)=>a+c.weight,0),got=rel.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
     out[name]=total?Math.round(got/total*100):null;
   }
@@ -828,20 +832,21 @@ export function criticalSummary(pages,siteChecks=[]){
 }
 
 // Multi-page audit of a site folder. Cap: first 100 HTML pages.
-export async function auditSite(dir,{base=null,cap=100}={}){
+export async function auditSite(dir,{base=null,cap=100,config=null}={}){
   const root=resolve(dir);
   const grab=async n=>{try{return await readFile(join(root,n),'utf8');}catch{return null;}};
   const [robotsTxt,sitemap,llmsTxt]=await Promise.all([grab('robots.txt'),grab('sitemap.xml'),grab('llms.txt')]);
   const fileSet=new Set((await listAllFiles(root)).map(f=>posixRel(root,f)));
   const allPages=await listHtml(root);
-  const files=allPages.slice(0,cap);
+  const ignoredPages=config?allPages.map(f=>posixRel(root,f)).filter(rel=>isIgnored(config,rel)):[];
+  const files=allPages.filter(f=>!isIgnored(config,posixRel(root,f))).slice(0,cap);
   const cleanBase=base?base.replace(/\/$/,''):null;
   const pages=await mapLimit(files,16,async file=>{
     const pagePath=posixRel(root,file);
     const html=await readFile(file,'utf8');
     const urlPath=pagePath==='index.html'?'':pagePath.replace(/index\.html$/,'');
     const url=cleanBase?`${cleanBase}/${urlPath}`:null;
-    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet,target:dir,base:cleanBase,fixTarget:dir});
+    const r=auditHtml(html,{robotsTxt,sitemap,llmsTxt,url,pagePath,fileSet,target:dir,base:cleanBase,fixTarget:dir,config});
     return {path:pagePath,url,score:r.score,checks:r.checks,topFixes:r.topFixes,brokenLinks:r.brokenLinks,
       hreflangs:r.parsed.hreflangs,title:r.parsed.title,description:r.parsed.description};
   });
@@ -853,7 +858,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
   };
   const duplicateTitles=dupes('title'), duplicateDescriptions=dupes('description');
   const brokenLinks=pages.flatMap(pg=>pg.brokenLinks.map(href=>({page:pg.path,href})));
-  const siteChecks=[
+  let siteChecks=[
     C('duplicate-titles',6,duplicateTitles.length===0,
       duplicateTitles.length?duplicateTitles.map(d=>`"${d.value}" on ${d.pages.join(', ')}`).join('; '):'all titles unique',
       'Give every page a unique title.'),
@@ -868,13 +873,12 @@ export async function auditSite(dir,{base=null,cap=100}={}){
   if(reciprocal.hasHreflang)siteChecks.push(C('hreflang-reciprocal',5,reciprocal.issues.length===0,
     reciprocal.issues.length?reciprocal.issues.join('; '):`all audited alternates link back and x-default is present${reciprocal.unverified?` (${reciprocal.unverified} alternate(s) outside the audited pages, unverified)`:''}`,
     'Put the identical full hreflang set (including x-default) on every language version so each version links back to the others.'));
-  for(const c of siteChecks)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
+  if(config)siteChecks=applyConfigToChecks(siteChecks,config,{pagePath:'(site-wide)',custom:false});
+  for(const c of siteChecks)if(!c.evidence)c.evidence=`site (${pages.length} pages) — observed: ${c.detail}`;
   attachSolutions(siteChecks,{base:cleanBase,target:dir,fixTarget:dir,broken:brokenLinks});
   attachProof(siteChecks,'(site-wide)');
   const avg=pages.length?pages.reduce((a,p)=>a+p.score,0)/pages.length:0;
-  const siteGot=siteChecks.filter(c=>c.status==='pass').reduce((a,c)=>a+c.weight,0);
-  const siteTotal=siteChecks.reduce((a,c)=>a+c.weight,0);
-  const rawScore=Math.round(avg*0.85+(siteTotal?siteGot/siteTotal*100:100)*0.15);
+  const rawScore=Math.round(avg*0.85+scoreOf(siteChecks)*0.15);
   const score=criticalSummary(pages,siteChecks).length?Math.min(rawScore,CRITICAL_SCORE_CAP):rawScore;
   const fixCounts=new Map();
   for(const pg of pages)for(const f of pg.topFixes){
@@ -884,7 +888,7 @@ export async function auditSite(dir,{base=null,cap=100}={}){
   const topFixes=[...siteChecks.filter(c=>c.status==='fail').map(c=>({...c,pages:pages.length})),
     ...[...fixCounts.values()].filter(f=>!siteFailIds.has(f.id)).sort((a,b)=>b.weight*b.pages-a.weight*a.pages)].slice(0,10).map(enrichFix);
   const allChecks=[...pages.flatMap(pg=>pg.checks),...siteChecks];
-  return {site:true,score,critical:criticalSummary(pages,siteChecks),pageCount:pages.length,totalPages:allPages.length,capped:allPages.length>cap,
+  return {site:true,score,critical:criticalSummary(pages,siteChecks),pageCount:pages.length,totalPages:allPages.length,capped:allPages.length-ignoredPages.length>cap,ignoredPages,
     readiness:rankingReadiness(allChecks),engines:engineReadiness(allChecks),
     pages,siteChecks,duplicateTitles,duplicateDescriptions,brokenLinks,topFixes,
     checks:siteChecks};
@@ -1002,25 +1006,39 @@ ${c.urls.length>100?`<p class="muted">Showing 100 of ${c.urls.length} crawled UR
 <h3>Crawl issues — Problem → Why → Solution → Steps → Verify</h3>${issues}`;
 }
 
+// v1.1 config transparency: suppressed findings and ignored pages are
+// named in the report with their written reason — never silently hidden.
+function renderConfigNotes(result){
+  const sup=[];
+  const collect=(checks,page)=>{for(const c of checks||[])if(c.status==='suppressed')
+    sup.push(`- **${c.id}** on \`${page}\` (was ${c.originalStatus}): ${c.suppressedReason}`);};
+  if(result.site){for(const pg of result.pages||[])collect(pg.checks,pg.path);collect(result.siteChecks,'(site-wide)');}
+  else collect(result.checks,result.target||'page');
+  const ignored=result.ignoredPages||[];
+  if(!sup.length&&!ignored.length)return '';
+  return `## Project config (mendserp.config.json)\n\n`
+    +(ignored.length?`Ignored pages (${ignored.length}): ${ignored.map(x=>'\`'+x+'\`').join(', ')}\n\n`:'')
+    +(sup.length?`Suppressed checks (${sup.length}) — accepted findings, excluded from the score:\n${sup.join('\n')}\n\n`:'');
+}
 export function renderReport(result,target,lang='en'){
   if(result.site){
     const pageRows=result.pages.map(p=>`| ${p.score} | \`${p.path}\` | ${p.topFixes.slice(0,3).map(f=>f.id).join(', ')||'—'} |`).join('\n');
-    const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
+    const siteRows=result.siteChecks.map(c=>`| ${c.status==='pass'?'✅':c.status==='suppressed'?'⏸️':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
     const fixes=renderFixes(result);
     const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n${renderCrawlMarkdown(result)}## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
+    return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Site score: ${result.score}/100** across ${result.pageCount} page${result.pageCount===1?'':'s'}${result.capped?` (first ${result.pageCount} of ${result.totalPages})`:''}\n\n${renderVisualSummary(result)}${renderCritical(result)}## Pages\n\n| Score | Page | Top issues |\n|---|---|---|\n${pageRows}\n\n## Site-wide checks\n\n| | Check | Detail |\n|---|---|---|\n${siteRows}\n\n${renderCrawlMarkdown(result)}${renderConfigNotes(result)}## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
   }
-  const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
+  const rows=result.checks.map(c=>`| ${c.status==='pass'?'✅':c.status==='suppressed'?'⏸️':'❌'} | ${c.id} | ${c.detail} |`).join('\n');
   const fixes=renderFixes(result);
   const bnSection=lang==='bn'?`\n## আগে যা ঠিক করবেন\nস্কোর: **${result.score}/100**\n${result.topFixes.map((c,i)=>`${i+1}. **${BN[c.id]||c.id}** ঠিক করুন।`).join('\n')||'সব ঠিক আছে। 🎉'}\n`:'';
-  return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
+  return `# Mendserp SEO report\n\nTarget: \`${target}\`  \n**Score: ${result.score}/100**\n\n${renderVisualSummary(result)}${renderCritical(result)}| | Check | Detail |\n|---|---|---|\n${rows}\n\n${renderConfigNotes(result)}## Top fixes\n${fixes}\n\n${renderProofTrace(result)}${renderProblemSolution(result)}${renderReadiness(result)}${renderNextSteps(result)}${bnSection}\n_Generated by Mendserp. A score is a checklist result, not a ranking guarantee._\n`;
 }
 
 export function renderHtmlReport(result,target){
   const scoreColor=result.score>=80?'#16a34a':result.score>=50?'#d97706':'#dc2626';
   const barColor=v=>v==null?'#9ca3af':v>=80?'#16a34a':v>=50?'#d97706':'#dc2626';
   const barHtml=v=>`<div class="bar" role="img" aria-label="${v==null?'no score':v+' percent'}"><div class="bar-fill" style="width:${v==null?0:v}%;background:${barColor(v)}"></div></div>`;
-  const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}</td></tr>`).join('');
+  const checkRows=checks=>checks.map(c=>`<tr><td class="${c.status}">${c.status==='pass'?'✓':c.status==='suppressed'?'⏸':'✗'}</td><td><code>${escapeHtml(c.id)}</code></td><td>${escapeHtml(c.detail)}${c.status==='suppressed'?` <span class="muted">(suppressed: ${escapeHtml(c.suppressedReason||'')})</span>`:''}</td></tr>`).join('');
   const solutionHtml=c=>c.solution?`<br><strong>Problem:</strong> ${escapeHtml(c.problem||c.detail)}${c.evidence?`<br><strong>Evidence:</strong> ${escapeHtml(c.evidence)}${c.affectedPages&&c.affectedPages.length?` (affected: ${escapeHtml(c.affectedPages.join(', '))})`:''}`:''}<br><strong>Solution</strong> — copy-paste this:<pre><code>${escapeHtml(c.solution)}</code></pre><strong>Steps:</strong><ol>${(c.steps||[]).map(st=>`<li>${escapeHtml(st.replace(/`/g,''))}</li>`).join('')}</ol>${c.command?`<strong>Or let Mendserp apply it</strong> (dry-run first, approve, then --write):<pre><code>${escapeHtml(c.command)}</code></pre>`:''}<strong>Verify:</strong> ${escapeHtml(c.verify||'')}`:'';
   const fixes=result.topFixes.map(c=>`<li><strong>${escapeHtml(c.id)}</strong>${c.pages&&c.pages>1?` <span class="muted">(${c.pages} pages)</span>`:''} — ${escapeHtml(c.fix)}<br><span class="muted">Why: ${escapeHtml(c.why)}</span><br>Impact: <strong>${escapeHtml(c.impact)}</strong> · Effort: <strong>${c.effort==='auto'?'auto (Mendserp can fix it)':'manual (needs your content)'}</strong>${solutionHtml(c)}</li>`).join('')||'<li>Nothing to fix. 🎉</li>';
   const failedById=new Map();
@@ -1241,7 +1259,7 @@ export function renderDrift(d){
 // still carries score/pages/checks/siteChecks in the shape compareReports
 // reads, so a clean report can itself be saved as the next baseline.
 // evaluateGate decides pass/fail; the CLI maps a failed gate to exit 1.
-const cleanCheck=(c,page)=>({id:c.id,status:c.status,severity:c.severity||null,weight:c.weight,
+const cleanCheck=(c,page)=>({id:c.id,status:c.status,severity:c.severity||null,weight:c.weight,...(c.status==='suppressed'?{originalStatus:c.originalStatus,suppressedReason:c.suppressedReason}:{}),...(c.custom?{custom:true}:{}),
   page:c.proof?.page||page||null,detail:c.detail,evidence:c.evidence||null,
   proof:c.proof?{page:c.proof.page,observed:c.proof.observed,recommendation:c.proof.recommendation,
     exactChange:c.proof.exactChange,verify:c.proof.verify}:null});
@@ -1254,6 +1272,7 @@ export function cleanJsonReport(result,target,gate=null){
   return {schemaVersion:1,tool:'mendserp',target,site:!!result.site,score:result.score,
     summary:{checks:all.length,passed:all.filter(c=>c.status==='pass').length,
       failed:all.filter(c=>c.status==='fail').length,
+      suppressed:all.filter(c=>c.status==='suppressed').length,
       critical:(result.critical||[]).map(c=>c.id)},
     readiness:result.readiness||null,engines:result.engines||null,
     ...(result.site?{pageCount:result.pageCount,totalPages:result.totalPages,capped:!!result.capped,pages,siteChecks}:{}),

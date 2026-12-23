@@ -14,7 +14,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.0.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.0.0"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.1.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 1.1.0"/></a>
 <a href="#-31-skills"><img src="https://img.shields.io/badge/Skills-31-3d0185?style=for-the-badge&labelColor=1e023f" alt="31 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -117,6 +117,14 @@ node scripts/fix.mjs ./my-site --base https://example.com
 # Apply it
 node scripts/fix.mjs ./my-site --base https://example.com --write
 
+# Workflow (v1.1): npx bin, MCP server, GitHub Action + SARIF, project config, proof suite
+npx mendserp audit ./my-site --base https://example.com   # or: node bin/mendserp.mjs audit ...
+npx mendserp ./my-site --base https://example.com         # shorthand for audit
+node scripts/mcp.mjs                                      # MCP stdio server: audit/fix-plan/drift/crawl/intel
+node scripts/audit.mjs ./my-site --base https://example.com --ci --fail-under 80 --sarif mendserp.sarif --pr-comment comment.md
+node scripts/benchmark.mjs --proof                        # golden Next/Astro/WP/SPA/ecommerce/local, stability + false positives
+# mendserp.config.json next to your site: ignore globs, suppressions with reasons, weights, custom checks
+
 # Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
 python3 python/mendserp.py https://example.com
 python3 python/mendserp.py ./my-site --json
@@ -137,6 +145,7 @@ Each tool gets its native instruction file, all pointing at the same **31 skills
 | GitHub Copilot | `.github/muse-instructions.md` |
 | Windsurf | `.windsurf/rules/mendserp.md` |
 | Any AI / no AI | Plain CLI — `node scripts/audit.mjs <url\|dir>` |
+| Any MCP client | MCP stdio server — `node scripts/mcp.mjs` ([docs/MCP.md](docs/MCP.md)) |
 
 Full per-tool setup: **[docs/INSTALL.md](docs/INSTALL.md)** — then just ask your agent: *"Run an SEO audit on my site and fix what's safe."*
 
@@ -190,7 +199,11 @@ Install for Claude Code: `cp agents/seo-*.md .claude/agents/` in your project (o
 | Drift / baseline compare | Save an audit as a dated baseline (`--json > baseline.json`), then `node scripts/drift.mjs baseline.json current.json` shows score movement, fixed checks, new regressions and still-failing items — exit code `1` on regression, CI-friendly. **Proof traceability:** every check carries a `proof` trace (page → observed → exact change → verify) in JSON/Markdown/HTML/CSV, and drift shows per-page before/after observed values with weight attribution — trace an improvement to a specific change, not just a score moving (checklist proof, not a ranking claim) |
 | IndexNow submit | `node scripts/indexnow.mjs <url> --key YOUR_KEY` notifies Bing/Yandex-family engines that a URL changed; dry-run by default, `--write` to submit, key stays yours (flag or `INDEXNOW_KEY`) |
 | Reports | Visual percent summary first (█░ bars in Markdown, gauge + bars in the self-contained HTML report), then every failed check as Problem → **Evidence** (exact page + what was observed) → Why → Solution code → Steps 1-2-3 → Verify with copy-paste snippets and fix commands; `--json` carries the same fields for agents and scripts |
-| CI | Copy [examples/github-action.yml](examples/github-action.yml) to audit on every push and fail below your minimum score |
+| GitHub Action + SARIF (v1.1) | Composite action ([`action.yml`](action.yml)): score/baseline gate, update-in-place PR comment, SARIF for code scanning, report artifacts — copy [examples/github-action.yml](examples/github-action.yml); CLI flags `--sarif` / `--pr-comment`. See [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md) |
+| MCP server (v1.1) | Model Context Protocol over stdio for any MCP client (Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini): tools `audit`, `fix-plan` (dry-run only), `drift`, `crawl`, `intel`. See [docs/MCP.md](docs/MCP.md) |
+| npm / npx (v1.1) | `npx mendserp audit ./dist` — bin entry with audit shorthand, zero dependencies (package publish is an owner step; the clone route works today) |
+| Project config (v1.1) | `mendserp.config.json`: ignore globs, suppressions with written reasons (shown, never hidden), weight overrides, custom checks. See [docs/CONFIG.md](docs/CONFIG.md) |
+| Proof suite (v1.1) | `node scripts/benchmark.mjs --proof`: frozen golden fixtures (Next/Astro/WordPress/SPA/ecommerce/local) audited repeatedly — score stability, exact failed-check sets, false-positive/negative count, pages/sec |
 | Performance | Crawl fetches level-by-level with a concurrency limit (default 4, `--concurrency`) and a per-host rate limit (default 100 ms, `--crawl-delay`; robots `Crawl-delay` honoured), folder audits read pages in parallel; `npm run benchmark` shows pages/sec on your machine |
 | Python edition | [python/mendserp.py](python/README.md): the core audit (title/meta/canonical/viewport/lang/Open Graph/Twitter/H1/alt/schema/robots/sitemap/llms/favicon/indexability/HTTPS) in stdlib-only Python ≥ 3.10, same check ids and weights as Node, `--json` included |
 | Safety | No API keys, no dependencies, no invented content, no ranking guarantees |
@@ -278,6 +291,7 @@ npm test     # node --test, fixture sites included
 python3 -m unittest discover -s python -v  # Python edition tests
 npm run demo # regenerate examples/demo-report.md
 npm run benchmark # audit throughput on fixtures, pages/sec
+npm run proof     # deterministic golden-fixture proof suite
 ```
 
 ---
