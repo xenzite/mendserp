@@ -1,4 +1,4 @@
-// v2.0.2 fix safety: classification by reversibility/blast radius, not
+// v2.1.0 fix safety: classification by reversibility/blast radius, not
 // confidence (Reddit r/buildinpublic feedback). --safe-only applies only
 // reversible metadata; canonical/robots/sitemap stage for approval.
 import { test } from 'node:test';
@@ -28,7 +28,7 @@ async function fixtureSite() {
   return dir;
 }
 
-test('v2.0.2 classification: metadata safe, canonical/robots staged', () => {
+test('v2.1.0 classification: metadata safe, canonical/robots staged', () => {
   assert.equal(classifyFix('viewport').tier, 'safe');
   assert.equal(classifyFix('og-title').tier, 'safe');
   assert.equal(classifyFix('canonical').tier, 'staged');
@@ -39,7 +39,7 @@ test('v2.0.2 classification: metadata safe, canonical/robots staged', () => {
   assert.match(fixSafetyLabel('canonical'), /practically not/);
 });
 
-test('v2.0.2 dry run labels safe vs staged and writes nothing', async () => {
+test('v2.1.0 dry run labels safe vs staged and writes nothing', async () => {
   const dir = await fixtureSite();
   const r = await run(['scripts/fix.mjs', dir, '--base', 'https://example.com']);
   assert.equal(r.code, 0, r.err);
@@ -51,7 +51,7 @@ test('v2.0.2 dry run labels safe vs staged and writes nothing', async () => {
   assert.doesNotMatch(await readFile(join(dir, 'index.html'), 'utf8'), /viewport/);
 });
 
-test('v2.0.2 --safe-only --write applies metadata, stages canonical + site files', async () => {
+test('v2.1.0 --safe-only --write applies metadata, stages canonical + site files', async () => {
   const dir = await fixtureSite();
   const r = await run(['scripts/fix.mjs', dir, '--base', 'https://example.com', '--safe-only', '--write']);
   assert.equal(r.code, 0, r.err);
@@ -66,7 +66,7 @@ test('v2.0.2 --safe-only --write applies metadata, stages canonical + site files
   assert.match(r.out, /\[staged\] fixes were NOT written/);
 });
 
-test('v2.0.2 full --write still applies staged fixes after approval', async () => {
+test('v2.1.0 full --write still applies staged fixes after approval', async () => {
   const dir = await fixtureSite();
   const r = await run(['scripts/fix.mjs', dir, '--base', 'https://example.com', '--write']);
   assert.equal(r.code, 0, r.err);

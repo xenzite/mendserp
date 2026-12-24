@@ -13,7 +13,7 @@
 
 import { enrichIssueGuide } from './guide.mjs';
 
-export const MENDSERP_VERSION = '2.0.2';
+export const MENDSERP_VERSION = '2.1.0';
 
 const LEVEL = { critical: 'error', high: 'error', medium: 'warning', low: 'note' };
 

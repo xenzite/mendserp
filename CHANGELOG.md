@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 — 2026-12-24
+
+- **Phase A: Security + Competitor + Priority + API.** Full Security category in the URL-only audit: headers grade (A–F), TLS expiry/trust, cookie flags, mixed content, SPF/DKIM/DMARC + DNS health (NS/MX/CAA), and exposed-file probes ONLY with explicit `--security-consent` (own/authorized sites; passive by default, content never stored). Every finding keeps Problem → Why → Exact Solution → A-to-Z steps → Code → Verify.
+- **Competitor comparison:** `mendserp compare <your-url> <competitor-url>` (or `audit <url> --compare <url>`): side-by-side category scores, why the competitor is ahead from public evidence, prioritized fix list to close the gap. No invented traffic/backlinks/volume/rank.
+- **SEO Priority Score + Quick Wins:** Effort vs Impact tags, fix-minutes estimate, "Fix first" top 5 and "Fix in 10 minutes" in every auto report. Template-level grouping collapses duplicate issues across product/post/id URL templates with affected-page lists.
+- **Exports:** `--pdf report.pdf` (zero-dependency PDF), grouped `--csv` (Excel/Sheets) with priority columns; MD/HTML/JSON unchanged.
+- **Stable JSON schema v2 + API mode:** `mendserp serve [--port 8787]` — `POST /v2/audits`, `POST /v2/compare`, `GET /health`; SSRF-guarded, per-IP rate limited, localhost by default. Auto audit result carries `schemaVersion: 2`, `security`, `priority`, `schemaV2`. Exported as `mendserp/phase-a`.
+- Free core stays strong; no subscription. Tests: Node 108, Python 16.
+
 ## 2.0.2 — 2026-12-24
 
 - **Fix safety by reversibility and blast radius, not confidence** (community feedback): every planned fix is now labelled `[safe: reversible, blast radius …]` (viewport, Open Graph/Twitter metadata copied from the page, `lang`, measured image dimensions) or `[staged — human approval required: …]` (canonical, og:url, robots.txt, sitemap.xml, llms.txt, suggested schema, framework/redirect files). A wrong canonical or redirect is only technically reversible — nobody notices in time, so practically it is not — so staged fixes need a human decision on the diff, not a rubber stamp, however confident the tool is. New `fix.mjs --safe-only --write` applies only `[safe]` fixes and leaves staged fixes unwritten; plain `--write` still applies everything once approved. Classifier exported as `mendserp/fix-safety` (`scripts/lib/fix-safety.mjs`); unknown fix kinds default to staged. User-visible copy stays MANUAL/human-approved, as before.

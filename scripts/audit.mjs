@@ -16,7 +16,7 @@ import { loadPlugins, runPluginChecks, renderClientReport } from './lib/distribu
 import { normalizeLang, SUPPORTED_LANGS } from './lib/i18n.mjs';
 const args=process.argv.slice(2);
 const flagVal=name=>{const i=args.indexOf(name);return i>-1?args[i+1]:null;};
-const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by','--search','--user-agent','--render-mode'];
+const VALUE_FLAGS=['--out','--lang','--html','--base','--concurrency','--csv','--chrome','--render-timeout','--baseline','--fail-under','--max-pages','--max-depth','--crawl-delay','--timeout','--max-bytes','--framework','--map','--config','--sarif','--pr-comment','--logs','--known','--sitemap','--robots','--psi-strategy','--client-report','--client','--logo','--prepared-by','--search','--user-agent','--render-mode','--pdf','--compare'];
 const target=args.find((a,i)=>!a.startsWith('--')&&!VALUE_FLAGS.includes(args[i-1]));
 if(!target){console.error('Usage: node scripts/audit.mjs <url|file|dir> [--crawl [--max-pages 100] [--max-depth 5] [--crawl-delay 100] [--timeout 10000] [--max-bytes 2097152] [--ignore-robots] [--allow-private]] [--render] [--chrome /path/to/chrome] [--concurrency 4] [--json] [--ci [--baseline baseline.json] [--fail-under 80]] [--out report.md] [--html report.html] [--csv report.csv] [--base https://example.com] [--lang bn] [--intel [--framework next|astro|wordpress|shopify|hugo|static] [--map link-map.html]] [--config mendserp.config.json] [--no-config] [--sarif report.sarif] [--pr-comment comment.md] [--logs access.log [--sitemap sitemap.xml] [--robots robots.txt]] [--citability] [--cwv [--psi]] [--depth] [--keywords [--search gsc.csv]] [--client-report client.html [--client Name] [--logo url]] [--lang bn|es|hi|pt|fr|de]');process.exit(2);}
 // Numeric flag validation: a typo must be a usage error, never a silent
@@ -62,7 +62,7 @@ if(autoMode||args.includes('--auto')){
   const {autoAudit,renderAutoMarkdown,renderAutoHtml}=await import('./lib/auto.mjs');
   result=await autoAudit(target,{maxPages:Math.floor(numFlag('--max-pages',50,{min:1,max:100000})),
     maxDepth:Math.floor(numFlag('--max-depth',3,{min:0,max:50})),
-    lang:flagVal('--lang')||'en',render:args.includes('--no-render')?'never':'auto',
+    lang:flagVal('--lang')||'en',render:args.includes('--no-render')?'never':'auto',securityConsent:args.includes('--security-consent'),
     timeoutMs:numFlag('--timeout',30000,{min:100,max:120000}),allowPrivate,config,userAgent});
   result._autoRender={md:renderAutoMarkdown(result,target),html:renderAutoHtml(result,target)};
 }else if(crawl){
@@ -216,9 +216,22 @@ if(args.includes('--keywords')){
   const {analyzeKeywordSuggestions}=await import('./lib/keywords.mjs');
   result.keywords=analyzeKeywordSuggestions(kpages,{searchRows,searchSource});
 }
+if(flagVal('--pdf')){
+  const {renderPdfReport}=await import('./lib/phase-a.mjs');
+  await writeFile(flagVal('--pdf'),renderPdfReport(result,target));
+  console.error(`PDF report written to ${flagVal('--pdf')}`);
+}
+if(flagVal('--compare')){
+  if(!result.auto){console.error('--compare needs a live URL auto audit');process.exit(2);}
+  const {autoAudit}=await import('./lib/auto.mjs');
+  const {compareAudits,renderCompareMarkdown}=await import('./lib/phase-a.mjs');
+  const rival=await autoAudit(flagVal('--compare'),{maxPages:30,securityConsent:args.includes('--security-consent'),allowPrivate,config,userAgent});
+  result.competitor=compareAudits(result,rival);
+  result._compareMd=renderCompareMarkdown(result.competitor);
+}
 const htmlOut=flagVal('--html');
 const csvOut=flagVal('--csv');
-if(csvOut)await writeFile(csvOut,renderCsvReport(result,target));
+if(csvOut){ if(result.auto){const {renderIssuesCsv}=await import('./lib/phase-a.mjs'); await writeFile(csvOut,renderIssuesCsv(result,target));} else await writeFile(csvOut,renderCsvReport(result,target)); }
 if(htmlOut){
   let html=result._autoRender?result._autoRender.html:renderHtmlReport(result,target);
   if(result.intel)html=html.replace('</main>',`<div class="card">${renderIntelHtmlSection(result.intel,target)}</div></main>`);
@@ -267,6 +280,7 @@ if(out||(!ci&&!args.includes('--json'))){
   if(result.depth)report+=`\n${renderIntelMarkdown(result.depth,target)}`;
   if(result.keywords)report+=`\n${renderIntelMarkdown(result.keywords,target)}`;
   if(result.renderDiff)report+=`\n${renderDiffMarkdown(result.renderDiff)}`;
+  if(result._compareMd)report+=`\n${result._compareMd}`;
   if(out)await writeFile(out,report);
 }
 if(ci){

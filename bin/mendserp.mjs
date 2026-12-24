@@ -24,6 +24,8 @@ const COMMANDS = {
   indexnow: 'scripts/indexnow.mjs',
   mcp: 'scripts/mcp.mjs',
   benchmark: 'scripts/benchmark.mjs',
+  compare: 'scripts/compare.mjs',
+  serve: 'scripts/serve.mjs',
   proof: 'scripts/benchmark.mjs', // alias: proof suite (adds --proof below)
 };
 
@@ -41,13 +43,15 @@ Usage:
   mendserp drift baseline.json current.json What got fixed / regressed, with proof
   mendserp intel <command> <target>         Graph/content/images, logs/ai-bots/citability/cwv/extract/monitor,
                                             migration/not-found/a11y/security/local/ecommerce/llms/prompts/plugins/client-report/byok
+  mendserp compare <you> <competitor>       Competitor comparison + prioritized fix list (public data only)
+  mendserp serve [--port 8787]              API mode: POST /v2/audits, POST /v2/compare (SSRF-guarded)
   mendserp mcp                              MCP server on stdio (tools: audit, fix-plan, drift, crawl, intel)
   mendserp benchmark [--proof] [--json]     Throughput + deterministic proof suite
   mendserp indexnow <url> --key YOUR_KEY    Notify Bing/Yandex-family engines (dry-run default)
 
 Audit options include: --crawl --ci --baseline f --fail-under N --json --logs access.log --citability --cwv
   --depth --client-report client.html --lang bn|es|hi|pt|fr|de
-  --out report.md --html report.html --csv report.csv --sarif report.sarif
+  --out report.md --html report.html --csv report.csv --pdf report.pdf --security-consent --compare <url> --sarif report.sarif
   --pr-comment comment.md --config mendserp.config.json --intel --render
 Full reference: docs/COMMANDS.md · MCP: docs/MCP.md · Action: docs/GITHUB-ACTION.md
 A score is a checklist result, not a ranking guarantee.`;

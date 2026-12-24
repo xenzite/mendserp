@@ -111,3 +111,16 @@ Existing v1.4 functions count toward the 100 (55). Suite v1.5 adds 45. No duplic
 - Import analyzers only analyse files you supply. BYOK runners use your keys, dry-run by default.
 - A score is a checklist result, not a ranking/citation/traffic guarantee.
 
+
+## Phase A additions (v2.1.0, beyond the 100)
+
+| # | Function | Category | Status | How |
+|---|---|---|---|---|
+| 101 | Full Security category + grade (headers/TLS/cookies/mixed/SPF-DKIM-DMARC/DNS) | Security | new | auto audit |
+| 102 | Exposed-file probe (consent-only) | Security | new | `--security-consent` |
+| 103 | Competitor comparison + beat-them fix list | Competitor | new | `compare` / `--compare` |
+| 104 | SEO Priority Score + Quick Wins (10-min) | Fix | new | auto report |
+| 105 | Template-level issue grouping | Reporting | new | auto report / CSV |
+| 106 | PDF export (zero-dependency) | Reporting | new | `--pdf` |
+| 107 | Stable JSON schema v2 | API | new | `schemaV2` |
+| 108 | Server/API mode | API | new | `serve` POST /v2/audits |

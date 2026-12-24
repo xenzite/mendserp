@@ -119,7 +119,7 @@ test('v1.1 SARIF: valid shape, rules, locations, suppressions', async () => {
   assert.deepEqual(validateSarif(sarif), []);
   const run0 = sarif.runs[0];
   assert.equal(run0.tool.driver.name, 'Mendserp');
-  assert.equal(run0.tool.driver.version, '2.0.2');
+  assert.equal(run0.tool.driver.version, '2.1.0');
   assert.ok(run0.results.length > 5);
   assert.ok(run0.results.every(r => r.locations[0].physicalLocation.artifactLocation.uri));
   const suppressed = run0.results.find(r => r.ruleId === 'llms-txt');
@@ -145,7 +145,7 @@ test('v1.1 PR comment: marker, score bar, gate verdict, top fixes', async () => 
 test('v1.1 MCP: initialize, tools/list, ping, unknown method/tool', async () => {
   const init = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } });
   assert.equal(init.result.serverInfo.name, 'mendserp');
-  assert.equal(init.result.serverInfo.version, '2.0.2');
+  assert.equal(init.result.serverInfo.version, '2.1.0');
   assert.ok(init.result.capabilities.tools);
   const list = await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   assert.deepEqual(list.result.tools.map(t => t.name), ['auto', 'audit', 'fix-plan', 'drift', 'crawl', 'intel']);
@@ -198,13 +198,13 @@ test('v1.1 MCP stdio handshake via stdin (spawned server)', async () => {
 
 test('v1.1 npm bin: version, help, shorthand audit, unknown command', async () => {
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.0.2');
+  assert.equal(pkg.version, '2.1.0');
   assert.equal(pkg.bin.mendserp, 'bin/mendserp.mjs');
   assert.ok(pkg.files.includes('bin/') && pkg.files.includes('action.yml'));
   assert.equal(pkg.dependencies, undefined); // zero dependencies stay zero
   await access(join(root, pkg.bin.mendserp));
   const version = await run(['bin/mendserp.mjs', '--version']);
-  assert.match(version.out, /mendserp 2\.0\.2/);
+  assert.match(version.out, /mendserp 2.1.0/);
   const help = await run(['bin/mendserp.mjs', '--help']);
   assert.match(help.out, /mendserp mcp/);
   const shorthand = await run(['bin/mendserp.mjs', 'test/fixtures/good-site', '--base', 'https://example.com', '--ci']);

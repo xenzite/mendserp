@@ -12,8 +12,9 @@ import { analyzeCitability, analyzeAssets } from './logs-ai.mjs';
 import { analyzeKeywordSuggestions } from './keywords.mjs';
 import { analyzeAllSuite, generateFiles, roadmap as buildRoadmap } from './suite.mjs';
 import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
+import { analyzeSecurityFull, quickWins, schemaV2, SCHEMA_VERSION } from './phase-a.mjs';
 
-export const AUTO_VERSION = '2.0.2';
+export const AUTO_VERSION = '2.1.0';
 export const EXCLUDED_CHECKS = [
   { id: 'backlinks', name: 'Backlink profile & link gap', why: 'Needs a backlink index; no public URL exposes it.', how: 'Import an Ahrefs/Semrush/GSC CSV: mendserp intel backlinks export.csv' },
   { id: 'keyword-volume-rank', name: 'Keyword search volume & live rank tracking', why: 'Needs a keyword database / rank tracker; Mendserp never invents volume.', how: 'Import GSC/Bing CSV (intel keywords --search) or a rank export (intel ranks).' },
@@ -132,7 +133,7 @@ async function tlsInfo(hostname, { allowPrivate = false, injected = false } = {}
 export async function autoAudit(rawUrl, {
   maxPages = 50, maxDepth = 3, lang = 'en', render = 'auto', timeoutMs = 30000,
   allowPrivate = false, fetchImpl = globalThis.fetch, lookupImpl = null, config = null,
-  userAgent = undefined, externalLimit = 50, now = new Date(),
+  userAgent = undefined, externalLimit = 50, now = new Date(), securityConsent = false,
 } = {}) {
   let start; try { start = new URL(rawUrl); } catch { throw new Error(`Not a valid URL: ${rawUrl}`); }
   if (!/^https?:$/.test(start.protocol)) throw new Error(`URL must start with http:// or https://: ${rawUrl}`);
@@ -274,8 +275,13 @@ export async function autoAudit(rawUrl, {
     'Renew the certificate and enable auto-renewal (ACME/Let’s Encrypt or host setting).',
     ['Renew now.', 'Enable auto-renew.', 'Verify the new expiry date.'],
     'Re-run Mendserp; TLS days-left is comfortably above 30.'));
+  const security = await analyzeSecurityFull({ url: finalUrl, headers: home.headers || {},
+    html: home.body || '', tls, consent: securityConsent, fetchImpl, allowPrivate, lookupImpl,
+    skipDns: injected });
   const allIssues = enrichIssueGuides([...(crawl.crawl.issues || []), ...(intel.issues || []), ...schema.issues, ...autoIssues,
+    ...security.issues.filter(i => !String(i.id).startsWith('security-') || ['security-mixed-content','security-exposed-file','security-spf-missing','security-dmarc-missing','security-dkim-not-found'].includes(i.id)),
     ...(renderDiff?.issue ? [renderDiff.issue] : [])]);
+  const priority = quickWins(allIssues);
 
   // Phase 6 — scoring & roadmap
   const readiness = crawl.readiness || {};
@@ -285,14 +291,15 @@ export async function autoAudit(rawUrl, {
     technical: readiness.Technical ?? null, content: readiness.Content ?? null,
     authority: readiness.Authority ?? null, aiSearch: readiness['AI-search'] ?? null,
     performance: assets?.health ?? null, accessibility: healthOf('a11y'),
-    security: healthOf('security'), crawlHealth: crawl.crawl.health,
+    security: security.score, securityGrade: security.grade, crawlHealth: crawl.crawl.health,
     perEngine: crawl.engines || {},
   };
   const road = buildRoadmap(allIssues.map(i => ({ ...i, health: undefined })));
   phases.push({ phase: 6, name: 'Scoring & reporting', scores });
 
-  return {
-    ...crawl, auto: true, engineVersion: MENDSERP_VERSION,
+  const resultObj = {
+    ...crawl, auto: true, engineVersion: MENDSERP_VERSION, schemaVersion: SCHEMA_VERSION,
+    security, priority,
     meta: { targetUrl: rawUrl, finalUrl, origin, detectedFramework: framework,
       crawledAt: now.toISOString(), pagesCrawled: crawl.crawl.summary.crawled, engineVersion: MENDSERP_VERSION, lang },
     phases, siteFiles: { ...siteFiles, generated },
@@ -305,6 +312,8 @@ export async function autoAudit(rawUrl, {
     excludedChecks: EXCLUDED_CHECKS, scores,
     pages: crawl.pages.map(({ html, headers, ...rest }) => rest),
   };
+  resultObj.schemaV2 = schemaV2(resultObj, rawUrl);
+  return resultObj;
 }
 
 const bar = pct => pct == null ? '—' : `${'█'.repeat(Math.round(pct / 5))}${'░'.repeat(20 - Math.round(pct / 5))} ${pct}%`;
@@ -316,7 +325,12 @@ export function renderAutoMarkdown(result, target = '') {
     `Overall        ${bar(s.overall)}`, `Technical      ${bar(s.technical)}`,
     `Content        ${bar(s.content)}`, `Authority      ${bar(s.authority)}`,
     `AI-search      ${bar(s.aiSearch)}`, `Performance    ${bar(s.performance)}`,
-    `Accessibility  ${bar(s.accessibility)}`, `Security       ${bar(s.security)}`, '```', '',
+    `Accessibility  ${bar(s.accessibility)}`, `Security       ${bar(s.security)} grade ${s.securityGrade || '-'}`, '```', '',
+    '## Fix first (SEO Priority Score)',
+    ...(result.priority?.fixFirst || []).map((g,n)=>`${n+1}. [${g.priority} · impact ${g.impact} · ~${g.fixMinutes} min · ${g.affectedCount} page(s)] ${g.problem}`),
+    '', '## Fix in 10 minutes (Quick Wins)',
+    ...((result.priority?.tenMinute || []).length ? result.priority.tenMinute.map(g=>`- ${g.problem} (~${g.fixMinutes} min)`) : ['- No sub-10-minute fixes found.']),
+    '',
     '## Site files', ...Object.entries(result.siteFiles).filter(([k]) => k !== 'generated')
       .map(([k, v]) => `- ${k}: ${v.present ? 'present' : 'missing'}${v.status ? ` (HTTP ${v.status})` : ''}`), '',
     `Soft-404 probe: ${result.soft404.evidence}`,
