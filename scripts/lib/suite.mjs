@@ -6,7 +6,7 @@ import { enrichIssueGuide } from './guide.mjs';
 import { parseCsv, tokens, entitiesOf, nodeId } from './intel.mjs';
 import { escapeHtml } from './seo.mjs';
 
-export const SUITE_VERSION = '2.1.0';
+export const SUITE_VERSION = '2.2.0';
 const F = (id, name, category, status, how) => ({ id, name, category, status, how });
 export const FUNCTION_REGISTRY = [
   F(1,'SEO audit score + checks','Technical','existing','audit'),

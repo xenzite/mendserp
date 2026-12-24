@@ -13,8 +13,9 @@ import { analyzeKeywordSuggestions } from './keywords.mjs';
 import { analyzeAllSuite, generateFiles, roadmap as buildRoadmap } from './suite.mjs';
 import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
 import { analyzeSecurityFull, quickWins, schemaV2, SCHEMA_VERSION } from './phase-a.mjs';
+import { analyzePhaseB, renderPhaseBMarkdown, businessOwnerSummary } from './phase-b.mjs';
 
-export const AUTO_VERSION = '2.1.0';
+export const AUTO_VERSION = '2.2.0';
 export const EXCLUDED_CHECKS = [
   { id: 'backlinks', name: 'Backlink profile & link gap', why: 'Needs a backlink index; no public URL exposes it.', how: 'Import an Ahrefs/Semrush/GSC CSV: mendserp intel backlinks export.csv' },
   { id: 'keyword-volume-rank', name: 'Keyword search volume & live rank tracking', why: 'Needs a keyword database / rank tracker; Mendserp never invents volume.', how: 'Import GSC/Bing CSV (intel keywords --search) or a rank export (intel ranks).' },
@@ -278,7 +279,9 @@ export async function autoAudit(rawUrl, {
   const security = await analyzeSecurityFull({ url: finalUrl, headers: home.headers || {},
     html: home.body || '', tls, consent: securityConsent, fetchImpl, allowPrivate, lookupImpl,
     skipDns: injected });
-  const allIssues = enrichIssueGuides([...(crawl.crawl.issues || []), ...(intel.issues || []), ...schema.issues, ...autoIssues,
+  const phaseB = analyzePhaseB({ pages, url: finalUrl, html: home.body || '', headers: home.headers || {},
+    framework, llmsPresent: siteFiles.llms.present, robotsTxt: robotsF.body || '', tls, security, now });
+  const allIssues = enrichIssueGuides([...(crawl.crawl.issues || []), ...(intel.issues || []), ...schema.issues, ...autoIssues, ...phaseB.issues,
     ...security.issues.filter(i => !String(i.id).startsWith('security-') || ['security-mixed-content','security-exposed-file','security-spf-missing','security-dmarc-missing','security-dkim-not-found'].includes(i.id)),
     ...(renderDiff?.issue ? [renderDiff.issue] : [])]);
   const priority = quickWins(allIssues);
@@ -299,7 +302,7 @@ export async function autoAudit(rawUrl, {
 
   const resultObj = {
     ...crawl, auto: true, engineVersion: MENDSERP_VERSION, schemaVersion: SCHEMA_VERSION,
-    security, priority,
+    security, priority, phaseB,
     meta: { targetUrl: rawUrl, finalUrl, origin, detectedFramework: framework,
       crawledAt: now.toISOString(), pagesCrawled: crawl.crawl.summary.crawled, engineVersion: MENDSERP_VERSION, lang },
     phases, siteFiles: { ...siteFiles, generated },
@@ -312,6 +315,7 @@ export async function autoAudit(rawUrl, {
     excludedChecks: EXCLUDED_CHECKS, scores,
     pages: crawl.pages.map(({ html, headers, ...rest }) => rest),
   };
+  resultObj.businessOwner = businessOwnerSummary(resultObj, phaseB);
   resultObj.schemaV2 = schemaV2(resultObj, rawUrl);
   return resultObj;
 }
@@ -335,6 +339,7 @@ export function renderAutoMarkdown(result, target = '') {
       .map(([k, v]) => `- ${k}: ${v.present ? 'present' : 'missing'}${v.status ? ` (HTTP ${v.status})` : ''}`), '',
     `Soft-404 probe: ${result.soft404.evidence}`,
     `External links: ${result.externalLinks.found} found, ${result.externalLinks.checked.length} checked, ${result.externalLinks.broken.length} broken`, '',
+    ...(result.phaseB ? [renderPhaseBMarkdown(result.phaseB, result)] : []),
     '## Issues (Problem → Why → Exact Solution → A-to-Z steps → Code → Verify)'];
   for (const i of result.issues) lines.push('', `### [${i.severity}] ${i.problem}`,
     `- **Why:** ${i.why}`, `- **Exact Solution:** ${i.exactSolution}`,

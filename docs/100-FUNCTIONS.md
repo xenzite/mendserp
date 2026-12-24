@@ -124,3 +124,32 @@ Existing v1.4 functions count toward the 100 (55). Suite v1.5 adds 45. No duplic
 | 106 | PDF export (zero-dependency) | Reporting | new | `--pdf` |
 | 107 | Stable JSON schema v2 | API | new | `schemaV2` |
 | 108 | Server/API mode | API | new | `serve` POST /v2/audits |
+
+## Phase B additions (v2.2.0, beyond the 100)
+
+| # | Function | Category | Status | How |
+|---|---|---|---|---|
+| 109 | Platform-specific fix guides (WP/Shopify/Next/HTML) | Fix | new | auto audit |
+| 110 | Trust page checker | Trust | new | auto audit |
+| 111 | WhatsApp/checkout friction | Ecommerce | new | auto audit |
+| 112 | Freshness + dead-reference detector | Content | new | auto audit |
+| 113 | Brand fact consistency | Entity | new | auto audit |
+| 114 | Payment/product schema alignment | Ecommerce | new | auto audit |
+| 115 | GEO/AI citation readiness preview | AI-search | new | auto audit |
+| 116 | Business owner view | Reporting | new | auto report |
+| 117 | Before/after share card (SVG/HTML) | Reporting | new | `phase-b share-card` |
+| 118 | Watchlist alerts (SSL/robots/downtime) | Monitoring | new | `phase-b watch` |
+| 119 | Offline report vault | Workflow | new | `phase-b vault-save/list` |
+| 120 | Search Intent Detector | Content | new | auto audit |
+| 121 | Content Cannibalization Detector | Content | new | auto audit |
+| 122 | Website Change Detector (snapshot diff) | Monitoring | new | `phase-b snapshot/diff` |
+| 123 | Broken Image Detector | Media | new | auto audit |
+| 124 | JS Dependency Analyzer | Performance | new | auto audit |
+| 125 | Domain Trust Checker (signals, not DA/DR) | Trust | new | auto audit |
+| 126 | Privacy Leak Detector | Privacy | new | auto audit |
+| 127 | Page Experience Analyzer | Performance | new | auto audit |
+| 128 | SEO Impact Estimator (qualitative) | Reporting | new | auto audit |
+| 129 | Client Workspace (premium model) | Workflow | premium-local | `mendserp/phase-b` |
+| 130 | SEO Task Management (premium model) | Workflow | premium-local | `phase-b tasks` |
+| 131 | White-label Client Portal (premium model) | Workflow | premium-local | `phase-b portal` |
+| 132 | Automated Monthly Comparison (premium model) | Workflow | premium-local | `phase-b monthly` |

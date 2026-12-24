@@ -1,7 +1,7 @@
 {
   "name": "mendserp",
-  "version": "2.1.0",
-  "description": "SEO + Security audit that fixes itself \u2014 inside any AI coding agent. URL-only zero-input audit, competitor comparison, priority quick wins, API mode. Zero dependencies.",
+  "version": "2.2.0",
+  "description": "SEO + Security audit that fixes itself \u2014 inside any AI coding agent. URL-only zero-input audit, competitor comparison, priority quick wins, API mode, trust/checkout/GEO/intent/privacy checks, vault + watchlist. Zero dependencies.",
   "type": "module",
   "bin": {
     "mendserp": "bin/mendserp.mjs"
@@ -24,7 +24,8 @@
     "./guide": "./scripts/lib/guide.mjs",
     "./auto": "./scripts/lib/auto.mjs",
     "./fix-safety": "./scripts/lib/fix-safety.mjs",
-    "./phase-a": "./scripts/lib/phase-a.mjs"
+    "./phase-a": "./scripts/lib/phase-a.mjs",
+    "./phase-b": "./scripts/lib/phase-b.mjs"
   },
   "files": [
     "bin/",

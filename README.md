@@ -16,7 +16,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-2.0.2-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 2.0.2"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-2.2.0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 2.2.0"/></a>
 <a href="#-32-skills"><img src="https://img.shields.io/badge/Skills-32-3d0185?style=for-the-badge&labelColor=1e023f" alt="32 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
@@ -152,6 +152,13 @@ node scripts/audit.mjs ./my-site --depth --client-report client.html --client "A
 # Suite (v1.5): 100 functions — intel functions|suite|backlinks|ranks|citations|analytics|reviews|feed|generate|dashboard|roadmap
 node scripts/intel.mjs keywords ./my-site --search gsc-queries.csv   # no invented volume; your real data only
 node scripts/audit.mjs ./my-site --keywords                          # problems + content plan inside the audit
+
+# Phase A+B (v2.1-v2.2): security grade, competitor compare, priority quick wins, API mode,
+# trust/checkout/GEO/intent/cannibalization/privacy/page-experience checks, platform fix guides
+npx mendserp compare https://you.example https://rival.example
+npx mendserp serve --port 8787                              # POST /v2/audits (SSRF-guarded)
+npx mendserp phase-b vault-save audit.json                  # offline vault; also snapshot/diff/share-card/watch/tasks/portal/monthly
+# Guides: docs/PHASE-A.md · docs/PHASE-B.md — free core stays strong, no subscription
 
 # Python edition — core audit, stdlib only (same check ids/weights, comparable scores)
 python3 python/mendserp.py https://example.com

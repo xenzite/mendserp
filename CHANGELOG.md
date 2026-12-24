@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 — 2026-12-24
+
+- **Phase B: Gemini + ChatGPT advice merged, free core stays strong.** In every URL-only audit: platform-specific fix guides (WordPress/Shopify/Next.js/Nuxt/Astro/Hugo/Plain HTML — every issue says where to edit on that platform), trust page checker (Privacy/Terms/Contact/Refund/Shipping/About), WhatsApp/checkout friction (chat link, forced account vs guest, payment methods, delivery info), freshness + dead-reference detector, brand fact consistency, payment/product schema alignment (schema vs visible price), GEO/AI citation readiness preview, business-owner plain-language view, Search Intent Detector, Content Cannibalization Detector, Broken Image Detector, JS Dependency Analyzer, Domain Trust Checker (signal-by-signal, NOT DA/DR), Privacy Leak Detector (PII in URLs, trackers), Page Experience Analyzer (viewport/CLS/LCP priority), qualitative SEO Impact Estimator (no numeric traffic/rank predictions).
+- **Local tools:** `mendserp phase-b vault-save|vault-list` (offline report vault), `snapshot`/`diff` (Website Change Detector), `share-card` (before/after SVG/HTML card), `watch` (watchlist alerts: downtime, robots.txt change, SSL expiry — schedule with cron/Actions).
+- **Premium workflow models (labelled premium, local/ungated in OSS core):** Client Workspace, SEO Task Management (`phase-b tasks`), White-label Client Portal (`phase-b portal`), Automated Monthly Comparison (`phase-b monthly`). Hosted portal/scheduling is the future Premium app layer; the free audit is never weakened. No subscription.
+- Exported as `mendserp/phase-b`; guide: docs/PHASE-B.md. Tests: Node 116, Python 16.
+
 ## 2.1.0 — 2026-12-24
 
 - **Phase A: Security + Competitor + Priority + API.** Full Security category in the URL-only audit: headers grade (A–F), TLS expiry/trust, cookie flags, mixed content, SPF/DKIM/DMARC + DNS health (NS/MX/CAA), and exposed-file probes ONLY with explicit `--security-consent` (own/authorized sites; passive by default, content never stored). Every finding keeps Problem → Why → Exact Solution → A-to-Z steps → Code → Verify.

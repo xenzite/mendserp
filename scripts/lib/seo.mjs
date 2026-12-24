@@ -7,7 +7,7 @@ import { applyConfigToChecks, isIgnored, scoreOf, scoredChecks } from './config.
 import { localizedSummary } from './i18n.mjs';
 import { enrichIssueGuide } from './guide.mjs';
 
-export const MENDSERP_VERSION='2.1.0';
+export const MENDSERP_VERSION='2.2.0';
 export const DEFAULT_USER_AGENT=`Mendserp/${MENDSERP_VERSION} (+https://github.com/xenzite/mendserp)`;
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

@@ -26,6 +26,7 @@ const COMMANDS = {
   benchmark: 'scripts/benchmark.mjs',
   compare: 'scripts/compare.mjs',
   serve: 'scripts/serve.mjs',
+  'phase-b': 'scripts/phase-b.mjs',
   proof: 'scripts/benchmark.mjs', // alias: proof suite (adds --proof below)
 };
 
@@ -45,6 +46,7 @@ Usage:
                                             migration/not-found/a11y/security/local/ecommerce/llms/prompts/plugins/client-report/byok
   mendserp compare <you> <competitor>       Competitor comparison + prioritized fix list (public data only)
   mendserp serve [--port 8787]              API mode: POST /v2/audits, POST /v2/compare (SSRF-guarded)
+  mendserp phase-b <cmd> …                  Vault/watchlist/share-card/snapshot-diff/tasks/portal/monthly (v2.2)
   mendserp mcp                              MCP server on stdio (tools: audit, fix-plan, drift, crawl, intel)
   mendserp benchmark [--proof] [--json]     Throughput + deterministic proof suite
   mendserp indexnow <url> --key YOUR_KEY    Notify Bing/Yandex-family engines (dry-run default)

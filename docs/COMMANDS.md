@@ -385,3 +385,11 @@ the skills point to is [RANKING-PLAYBOOK.md](RANKING-PLAYBOOK.md).
 ## Suite (v1.5) — 100 functions
 
 See `docs/SUITE.md` and `docs/100-FUNCTIONS.md`. Commands: `functions`, `suite`, `templates`, `topical-map`, `clusters`, `brief`, `content-gap`, `generate`, `roadmap`, `backlinks`, `ranks`, `citations`, `analytics`, `reviews`, `feed`, `history`, `dashboard`, `prompt-library`, `robots-test`.
+
+## Phase A+B (v2.1–v2.2)
+
+`mendserp compare <you> <rival>`, `mendserp serve`, `--pdf`, `--csv`,
+`--security-consent` — see [PHASE-A.md](PHASE-A.md).
+Phase B checks run inside the auto audit; local tools:
+`mendserp phase-b vault-save|vault-list|snapshot|diff|share-card|watch|tasks|portal|monthly`
+— see [PHASE-B.md](PHASE-B.md).
