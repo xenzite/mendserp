@@ -376,7 +376,7 @@ test('v0.8 fix applies to every page with per-file diff, idempotent',async()=>{
   await writeFile(join(dir,'blog','index.html'),'<html><head><title>Blog Page Title</title></head><body><h1>Blog</h1></body></html>');
   const dry=await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com']);
   assert.match(dry.stdout,/Dry run — nothing written\. 3 of 3 page\(s\)/);
-  assert.match(dry.stdout,/about\.html:[\s\S]*?\+ <link rel="canonical" href="https:\/\/example\.com\/about\.html">/);
+  assert.match(dry.stdout,/about\.html:[\s\S]*?\+ \[staged[^\]]*\] <link rel="canonical" href="https:\/\/example\.com\/about\.html">/);
   assert.match(dry.stdout,/blog\/index\.html:/);
   assert.doesNotMatch(await readFile(join(dir,'about.html'),'utf8'),/canonical/);
   await run('node',[join(root,'scripts/fix.mjs'),dir,'--base','https://example.com','--write']);

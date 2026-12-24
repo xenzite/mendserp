@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 — 2026-12-24
+
+- **Fix safety by reversibility and blast radius, not confidence** (community feedback): every planned fix is now labelled `[safe: reversible, blast radius …]` (viewport, Open Graph/Twitter metadata copied from the page, `lang`, measured image dimensions) or `[staged — human approval required: …]` (canonical, og:url, robots.txt, sitemap.xml, llms.txt, suggested schema, framework/redirect files). A wrong canonical or redirect is only technically reversible — nobody notices in time, so practically it is not — so staged fixes need a human decision on the diff, not a rubber stamp, however confident the tool is. New `fix.mjs --safe-only --write` applies only `[safe]` fixes and leaves staged fixes unwritten; plain `--write` still applies everything once approved. Classifier exported as `mendserp/fix-safety` (`scripts/lib/fix-safety.mjs`); unknown fix kinds default to staged. User-visible copy stays MANUAL/human-approved, as before.
+
 ## 2.0.1 — 2026-12-23
 
 - **Claude Code marketplace:** `.claude-plugin/marketplace.json` (marketplace `xenzite`, plugin `mendserp`, source `./`) — install with `claude plugin marketplace add xenzite/mendserp` then `claude plugin install mendserp@xenzite`, or in-session `/plugin install mendserp --marketplace xenzite/mendserp`. Plugin now bundles `.mcp.json` (`${CLAUDE_PLUGIN_ROOT}/scripts/mcp.mjs`) so MCP tools load with the plugin. Anthropic directory submission requires a paid claude.ai plan (owner step at claude.ai/directory/manage).

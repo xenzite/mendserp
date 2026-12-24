@@ -66,7 +66,7 @@ test('v2 helpers: soft404, matrix, schema graph, UA, MCP schema', () => {
   assert.equal(m[0].verdict, 'noindex'); assert.ok(m[0].conflicts.length);
   const g = schemaGraph([{ url: 'https://e.com/', html: '<script type="application/ld+json">{"@type":"WebPage","publisher":{"@id":"https://e.com/#org"}}</script>' }]);
   assert.ok(g.issues.some(i => i.id === 'schema-id-dangling'));
-  assert.match(DEFAULT_USER_AGENT, /Mendserp\/2\.0\.1/);
+  assert.match(DEFAULT_USER_AGENT, /Mendserp\/2\.0\.2/);
   const auto = MCP_TOOLS.find(t => t.name === 'auto');
   assert.deepEqual(auto.inputSchema.required, ['url']);
   assert.ok(EXCLUDED_CHECKS.every(x => x.why && x.how));

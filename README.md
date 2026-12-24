@@ -16,7 +16,7 @@
 <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D20-3d0185?style=for-the-badge&labelColor=1e023f&logo=node.js&logoColor=ddd7f9" alt="Node >= 20"/></a>
 <a href="python/README.md"><img src="https://img.shields.io/badge/Python-%3E%3D3.10-3d0185?style=for-the-badge&labelColor=1e023f&logo=python&logoColor=ddd7f9" alt="Python >= 3.10"/></a>
 <a href="package.json"><img src="https://img.shields.io/badge/Dependencies-0-3d0185?style=for-the-badge&labelColor=1e023f" alt="Zero dependencies"/></a>
-<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-2.0.1-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 2.0.1"/></a>
+<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-2.0.2-3d0185?style=for-the-badge&labelColor=1e023f" alt="Version 2.0.2"/></a>
 <a href="#-32-skills"><img src="https://img.shields.io/badge/Skills-32-3d0185?style=for-the-badge&labelColor=1e023f" alt="32 skills"/></a>
 <a href="#-25-specialist-agents"><img src="https://img.shields.io/badge/Agents-25-3d0185?style=for-the-badge&labelColor=1e023f" alt="25 specialist agents"/></a>
 </p>
