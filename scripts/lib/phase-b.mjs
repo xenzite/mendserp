@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { enrichIssueGuide, enrichIssueGuides } from './guide.mjs';
 import { escapeHtml, safeFetch } from './seo.mjs';
 
-export const PHASE_B_VERSION = '2.2.0';
+export const PHASE_B_VERSION = '2.3.0';
 const issue = (id, severity, page, problem, evidence, why, solution, steps, verify, code) =>
   enrichIssueGuide({ id, severity, page, url: page, problem, evidence, why,
     exactSolution: solution, solution: code || solution, steps, verify,

@@ -1,11 +1,153 @@
 {
-  "description": "Golden expectations for the Mendserp deterministic proof suite. Fixtures are synthetic and frozen; if a score or failed-check set changes, the engine changed — review the diff, do not just update this file. mustPass lists checks that must pass on every page where they apply (a failure there counts as a false positive).",
+  "description": "Golden expectations for the Mendserp deterministic proof suite. Fixtures are synthetic and frozen; if a score or failed-check set changes, the engine changed \u2014 review the diff, do not just update this file. mustPass lists checks that must pass on every page where they apply (a failure there counts as a false positive).",
   "fixtures": [
-    { "name": "next", "kind": "Next.js SSR", "dir": "test/fixtures/golden/next", "base": "https://next.example.com", "score": 100, "pageCount": 2, "failedChecks": [], "mustPass": ["title", "canonical-match", "js-rendering", "schema", "word-count", "broken-internal-links"] },
-    { "name": "astro", "kind": "Astro static", "dir": "test/fixtures/golden/astro", "base": "https://astro.example.com", "score": 99, "pageCount": 2, "failedChecks": ["image-dimensions", "llms-txt"], "mustPass": ["title", "canonical-match", "js-rendering", "schema", "image-alt"] },
-    { "name": "wordpress", "kind": "WordPress", "dir": "test/fixtures/golden/wordpress", "base": "https://wp.example.com", "score": 99, "pageCount": 2, "failedChecks": ["render-blocking"], "mustPass": ["title", "canonical-match", "schema-types", "robots-crawlers"] },
-    { "name": "spa", "kind": "SPA shell", "dir": "test/fixtures/golden/spa", "base": "https://spa.example.com", "score": 70, "pageCount": 1, "failedChecks": ["external-links", "favicon", "favicon-sizes", "h1", "internal-links", "js-rendering", "llms-txt", "meta-description", "meta-description-length", "open-graph", "schema", "schema-types", "twitter-card", "word-count"], "mustPass": ["title", "canonical-match", "indexable", "robots-crawlers", "viewport"] },
-    { "name": "ecommerce", "kind": "Ecommerce product", "dir": "test/fixtures/golden/ecommerce", "base": "https://shop.example.com", "score": 99, "pageCount": 2, "failedChecks": ["image-alt"], "mustPass": ["title", "canonical-match", "schema-types", "word-count"] },
-    { "name": "local", "kind": "Local business", "dir": "test/fixtures/golden/local", "base": "https://local.example.com", "score": 98, "pageCount": 2, "failedChecks": ["canonical-match"], "mustPass": ["title", "schema-types", "indexable", "robots-crawlers"] }
+    {
+      "name": "next",
+      "kind": "Next.js SSR",
+      "dir": "test/fixtures/golden/next",
+      "base": "https://next.example.com",
+      "score": 97,
+      "pageCount": 2,
+      "failedChecks": [
+        "image-srcset",
+        "skip-link",
+        "theme-color",
+        "twitter-image",
+        "web-manifest"
+      ],
+      "mustPass": [
+        "title",
+        "canonical-match",
+        "js-rendering",
+        "schema",
+        "word-count",
+        "broken-internal-links"
+      ]
+    },
+    {
+      "name": "astro",
+      "kind": "Astro static",
+      "dir": "test/fixtures/golden/astro",
+      "base": "https://astro.example.com",
+      "score": 96,
+      "pageCount": 2,
+      "failedChecks": [
+        "image-dimensions",
+        "image-srcset",
+        "llms-txt",
+        "skip-link",
+        "theme-color",
+        "twitter-image",
+        "web-manifest"
+      ],
+      "mustPass": [
+        "title",
+        "canonical-match",
+        "js-rendering",
+        "schema",
+        "image-alt"
+      ]
+    },
+    {
+      "name": "wordpress",
+      "kind": "WordPress",
+      "dir": "test/fixtures/golden/wordpress",
+      "base": "https://wp.example.com",
+      "score": 96,
+      "pageCount": 2,
+      "failedChecks": [
+        "image-srcset",
+        "render-blocking",
+        "skip-link",
+        "theme-color",
+        "twitter-image",
+        "web-manifest"
+      ],
+      "mustPass": [
+        "title",
+        "canonical-match",
+        "schema-types",
+        "robots-crawlers"
+      ]
+    },
+    {
+      "name": "spa",
+      "kind": "SPA shell",
+      "dir": "test/fixtures/golden/spa",
+      "base": "https://spa.example.com",
+      "score": 72,
+      "pageCount": 1,
+      "failedChecks": [
+        "external-links",
+        "favicon",
+        "favicon-sizes",
+        "h1",
+        "internal-links",
+        "js-rendering",
+        "llms-txt",
+        "meta-description",
+        "meta-description-length",
+        "open-graph",
+        "schema",
+        "schema-types",
+        "skip-link",
+        "theme-color",
+        "twitter-card",
+        "twitter-image",
+        "web-manifest",
+        "word-count"
+      ],
+      "mustPass": [
+        "title",
+        "canonical-match",
+        "indexable",
+        "robots-crawlers",
+        "viewport"
+      ]
+    },
+    {
+      "name": "ecommerce",
+      "kind": "Ecommerce product",
+      "dir": "test/fixtures/golden/ecommerce",
+      "base": "https://shop.example.com",
+      "score": 96,
+      "pageCount": 2,
+      "failedChecks": [
+        "image-alt",
+        "image-srcset",
+        "skip-link",
+        "theme-color",
+        "twitter-image",
+        "web-manifest"
+      ],
+      "mustPass": [
+        "title",
+        "canonical-match",
+        "schema-types",
+        "word-count"
+      ]
+    },
+    {
+      "name": "local",
+      "kind": "Local business",
+      "dir": "test/fixtures/golden/local",
+      "base": "https://local.example.com",
+      "score": 96,
+      "pageCount": 2,
+      "failedChecks": [
+        "canonical-match",
+        "image-srcset",
+        "skip-link",
+        "theme-color",
+        "twitter-image",
+        "web-manifest"
+      ],
+      "mustPass": [
+        "title",
+        "schema-types",
+        "indexable",
+        "robots-crawlers"
+      ]
+    }
   ]
 }

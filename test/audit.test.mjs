@@ -14,7 +14,7 @@ test('good site scores 100',async()=>{
 });
 test('bad site scores low with top fixes',async()=>{
   const d=await loadTarget(join(root,'test/fixtures/bad-site'));
-  const r=auditHtml(d.html,d); assert.ok(r.score<40,r.score);
+  const r=auditHtml(d.html,d); assert.ok(r.score<45,r.score); // v2.3.0: denominator grew with Phase C checks
   assert.ok(r.topFixes.some(c=>c.id==='meta-description'));
   assert.match(renderReport(r,'bad'),/Top fixes/);
 });

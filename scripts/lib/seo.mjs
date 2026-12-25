@@ -7,7 +7,7 @@ import { applyConfigToChecks, isIgnored, scoreOf, scoredChecks } from './config.
 import { localizedSummary } from './i18n.mjs';
 import { enrichIssueGuide } from './guide.mjs';
 
-export const MENDSERP_VERSION='2.2.0';
+export const MENDSERP_VERSION='2.3.0';
 export const DEFAULT_USER_AGENT=`Mendserp/${MENDSERP_VERSION} (+https://github.com/xenzite/mendserp)`;
 export const decode = s => (s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
 export const escapeHtml = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -230,6 +230,42 @@ export function parseHtml(html){
   const rootMatch=html.match(/<(?:div|main)\b[^>]*\bid\s*=\s*["'](root|app|__next|__nuxt)["'][^>]*>\s*<\/(?:div|main)>/i)
     ||html.match(/<app-root\b[^>]*>\s*<\/app-root>/i);
   const emptyRoot=rootMatch?(rootMatch[1]||'app-root'):null;
+  // Phase C (v2.3.0) raw evidence for the 22 new checks.
+  const anchorTags=[...visibleHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map(m=>({href:attr('<a'+m[1]+'>','href'),target:attr('<a'+m[1]+'>','target'),rel:attr('<a'+m[1]+'>','rel')||'',text:decode(m[2].replace(/<[^>]+>/g,' ')),aria:attr('<a'+m[1]+'>','aria-label')}));
+  const ids=[...visibleHtml.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)].map(m=>m[1]);
+  const dupIds=[...new Set(ids.filter((v,i)=>ids.indexOf(v)!==i))];
+  const headingTexts=[...visibleHtml.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].map(m=>decode(m[1].replace(/<[^>]+>/g,'')));
+  const iframeTags=[...visibleHtml.matchAll(/<iframe\b[^>]*>/gi)].map(m=>m[0]);
+  const buttonTags=[...visibleHtml.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(m=>({text:decode(m[2].replace(/<[^>]+>/g,' ')),aria:attr('<button'+m[1]+'>','aria-label')||attr('<button'+m[1]+'>','title')}));
+  const imgTags=imgs;
+  const externalOrigins=new Set();
+  for(const t of [...links.filter(t=>/stylesheet|preload|font/i.test(attr(t,'rel')||'')),...html.matchAll(/<script\b[^>]*>/gi).map(m=>m[0]),...imgs]){
+    const u=attr(t,'href')||attr(t,'src'); if(u&&/^https?:\/\//i.test(u)){try{externalOrigins.add(new URL(u).origin);}catch{}}
+  }
+  const preconnectOrigins=new Set(links.filter(t=>(attr(t,'rel')||'').toLowerCase().includes('preconnect')).map(t=>{try{return new URL(attr(t,'href')).origin;}catch{return null;}}).filter(Boolean));
+  const phaseC={
+    charset:(metas.map(t=>attr(t,'charset')).find(Boolean)||(/http-equiv\s*=\s*["']content-type["'][^>]*charset=([\w-]+)/i.exec(html)||[])[1]||null),
+    themeColor:metaBy('name','theme-color'),
+    manifest:links.some(t=>(attr(t,'rel')||'').toLowerCase().split(/\s+/).includes('manifest')),
+    twitterImage:metaBy('name','twitter:image')||metaBy('property','twitter:image'),
+    emptyHeadings:headingTexts.filter(t=>!t).length,
+    noopenerBad:anchorTags.filter(a=>(a.target||'').toLowerCase()==='_blank'&&!/noopener|noreferrer/i.test(a.rel)).length,
+    blankLinks:anchorTags.filter(a=>(a.target||'').toLowerCase()==='_blank').length,
+    weakAnchors:anchorTags.filter(a=>/^(click here|here|read more|more|link|this|go)$/i.test((a.text||'').trim())).length,
+    emptyLinks:anchorTags.filter(a=>a.href&&!a.text&&!a.aria).length,
+    dupIds,
+    iframesNoTitle:iframeTags.filter(t=>!attr(t,'title')).length, iframes:iframeTags.length,
+    buttonsNoName:buttonTags.filter(b=>!b.text&&!b.aria).length, buttons:buttonTags.length,
+    skipLink:anchorTags.some(a=>/^#/.test(a.href||'')&&/skip/i.test(a.text||'')),
+    imagesLazy:imgTags.filter(t=>/lazy/i.test(attr(t,'loading')||'')).length,
+    imagesSrcset:imgTags.filter(t=>attr(t,'srcset')).length,
+    imagesModern:imgTags.filter(t=>/\.(webp|avif)(\?|$)/i.test(attr(t,'src')||'')||/image\/(webp|avif)/i.test(attr(t,'type')||'')).length,
+    externalOrigins:[...externalOrigins], preconnectOrigins:[...preconnectOrigins],
+    fontLinks:links.map(t=>attr(t,'href')||'').filter(h=>/fonts\.googleapis\.com\/css/i.test(h)),
+    metaRefresh:metas.some(t=>/refresh/i.test(attr(t,'http-equiv')||'')),
+    inlineHandlers:(visibleHtml.match(/\son(click|load|error|mouseover|submit|change|focus|blur)\s*=/gi)||[]).length,
+    hashOnlyLinks:anchorTags.filter(a=>a.href==='#'||a.href==='#!').length,
+  };
   const bodyText=decode(html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' '));
   const wordCount=bodyText?bodyText.split(/\s+/).filter(Boolean).length:0;
   return {
@@ -253,7 +289,7 @@ export function parseHtml(html){
     schemaCount:schemas.length, schemaValid, schemaTypes,
     htmlBytes:Buffer.byteLength(html),
     renderBlocking, hreflangs, faviconSizes, wordCount, scriptSrcs, framework, emptyRoot,
-    textLength:bodyText.length,
+    textLength:bodyText.length, phaseC,
   };
 }
 
@@ -314,6 +350,28 @@ export const FIX_HELP={
   'sitemap-deep':{why:'A sitemap listing redirects, errors, noindex, blocked, duplicate or cross-host URLs teaches crawlers to distrust it and wastes crawl budget.',impact:'high',effort:'manual'},
   'robots-deep':{why:'Malformed robots.txt rules, relative Sitemap lines or accidental blocks silently stop crawlers reaching pages you want indexed.',impact:'high',effort:'manual'},
   'schema-deep':{why:'Structured data missing the fields a rich result requires (or using deprecated types) is ignored — the page loses its chance at enhanced search and AI-answer presentation.',impact:'medium',effort:'manual'},
+  'meta-charset':{why:'Without an early charset declaration browsers may guess the encoding and mangle Bangla or other non-English text.',impact:'medium',effort:'auto'},
+  'theme-color':{why:'theme-color tints the mobile browser chrome with your brand colour, making the site feel like a finished product.',impact:'low',effort:'auto'},
+  'web-manifest':{why:'A web app manifest lets visitors install your site to the home screen with your name and icons.',impact:'low',effort:'manual'},
+  'og-image-absolute':{why:'Social crawlers ignore relative og:image URLs, so shares show no picture.',impact:'medium',effort:'manual'},
+  'twitter-image':{why:'Without twitter:image, X/Twitter shares fall back or show no picture.',impact:'low',effort:'auto'},
+  'canonical-absolute':{why:'Relative canonicals are error-prone across mirrors and staging hosts; absolute canonicals are unambiguous.',impact:'medium',effort:'manual'},
+  'empty-headings':{why:'Empty headings break the document outline for screen readers and AI parsers.',impact:'medium',effort:'manual'},
+  'noopener-links':{why:'target=_blank without rel=noopener lets the opened page script-control your tab (tabnabbing) and costs performance.',impact:'medium',effort:'manual'},
+  'descriptive-anchors':{why:'"Click here" anchors tell search engines and screen-reader users nothing about the destination.',impact:'medium',effort:'manual'},
+  'empty-links':{why:'Links with no text or label are invisible to screen readers and waste internal-link value.',impact:'medium',effort:'manual'},
+  'duplicate-ids':{why:'Duplicate id attributes break anchors, labels and scripts that target the first match only.',impact:'medium',effort:'manual'},
+  'iframe-title':{why:'Iframes without a title are announced as unnamed frames to screen-reader users.',impact:'medium',effort:'manual'},
+  'button-name':{why:'Icon-only buttons without an accessible name cannot be understood or voice-controlled.',impact:'medium',effort:'manual'},
+  'skip-link':{why:'A skip link lets keyboard users jump past repeated navigation straight to content.',impact:'low',effort:'manual'},
+  'image-lazy-loading':{why:'Lazy-loading below-the-fold images saves mobile data and speeds first paint.',impact:'medium',effort:'manual'},
+  'image-srcset':{why:'srcset lets phones download small images instead of desktop-sized files.',impact:'medium',effort:'manual'},
+  'modern-image-format':{why:'WebP/AVIF images are typically 25-50% smaller than JPEG/PNG at the same quality.',impact:'medium',effort:'manual'},
+  'preconnect-hints':{why:'Preconnect warms up connections to font/CDN origins so assets start downloading sooner.',impact:'low',effort:'manual'},
+  'font-display':{why:'Google Fonts without display=swap can hide text while fonts load (FOIT), hurting LCP and CLS.',impact:'medium',effort:'manual'},
+  'meta-refresh':{why:'Meta refresh redirects are slow, break the back button and pass weaker signals than a real 301.',impact:'medium',effort:'manual'},
+  'inline-event-handlers':{why:'Inline onclick-style handlers block a strict Content-Security-Policy and mix behaviour into markup.',impact:'low',effort:'manual'},
+  'hash-only-links':{why:'href="#" links jump to the top, pollute history and usually mean a button was faked with a link.',impact:'low',effort:'manual'},
 };
 export const enrichFix=c=>({...c,...(FIX_HELP[c.id]||{why:'Fixing this helps search engines and AI assistants understand your page.',impact:'medium',effort:'manual'})});
 export const nextSteps=result=>result.topFixes.slice(0,3).map((c,i)=>
@@ -572,6 +630,28 @@ export function solutionFor(check,ctx={}){
        'Keep @context as https://schema.org and one clear @type per entity.',
        'Save and deploy.'],
       `Paste the page URL into Google's Rich Results Test — the type should be detected with no missing-field errors. Then re-run the crawl.`);
+    case 'meta-charset': return S('<meta charset="utf-8">','html',['Make this the FIRST line inside <head>, before the title.',...HEAD_STEPS.slice(1)]);
+    case 'theme-color': return S('<meta name="theme-color" content="[#071631 your brand colour]">','html',HEAD_STEPS);
+    case 'web-manifest': return S('<link rel="manifest" href="/site.webmanifest">','html',[...HEAD_STEPS,'Create site.webmanifest in the root with your real name, short_name, icons (192px and 512px) and theme/background colours.']);
+    case 'og-image-absolute': return S(`<meta property="og:image" content="${base}/[your-share-image-1200x630.jpg]">`,'html',HEAD_STEPS);
+    case 'twitter-image': return S(`<meta name="twitter:image" content="${escAttr(p.ogImage&&/^https?:/.test(p.ogImage)?p.ogImage:base+'/[your-share-image-1200x630.jpg]')}">`,'html',HEAD_STEPS);
+    case 'canonical-absolute': return S(`<link rel="canonical" href="${escAttr(pageUrl)}">`,'html',HEAD_STEPS);
+    case 'empty-headings': return S('<!-- Remove empty headings, or give them real text: -->\n<h2>[Real section heading]</h2>','html',BODY_STEPS);
+    case 'noopener-links': return S('<a href="[https://external-site.example]" target="_blank" rel="noopener noreferrer">[link text]</a>','html',['Find every target="_blank" link named in the evidence.','Add rel="noopener noreferrer" to each.','Save and deploy.']);
+    case 'descriptive-anchors': return S('<!-- Replace vague anchors with destination-describing text: -->\n<a href="/[page]">[What the visitor will find there]</a>','html',BODY_STEPS);
+    case 'empty-links': return S('<a href="/[page]" aria-label="[Describe destination]">[visible text or icon]</a>','html',BODY_STEPS);
+    case 'duplicate-ids': return S('<!-- Each id must be unique on the page. Rename repeats: -->\n<section id="[unique-name-1]">...</section>\n<section id="[unique-name-2]">...</section>','html',['Find the duplicate ids named in the evidence.','Rename each repeat and update any href="#..." or script that referenced it.','Save and deploy.']);
+    case 'iframe-title': return S('<iframe src="[embed-url]" title="[What this embed shows]" loading="lazy"></iframe>','html',BODY_STEPS);
+    case 'button-name': return S('<button type="button" aria-label="[What this button does]">[icon]</button>','html',BODY_STEPS);
+    case 'skip-link': return S('<a class="skip-link" href="#main">Skip to main content</a>\n<main id="main">...</main>','html',['Put the skip link as the first element inside <body>.','Give your main content wrapper id="main".','Style .skip-link visually hidden until focused. Save and deploy.']);
+    case 'image-lazy-loading': return S('<!-- Below-the-fold images only (never the hero/LCP image): -->\n<img src="[image.webp]" alt="[description]" width="[800]" height="[600]" loading="lazy" decoding="async">','html',BODY_STEPS);
+    case 'image-srcset': return S('<img src="[image-800.webp]" srcset="[image-400.webp] 400w, [image-800.webp] 800w, [image-1200.webp] 1200w" sizes="(max-width: 640px) 100vw, 800px" alt="[description]" width="[800]" height="[600]">','html',BODY_STEPS);
+    case 'modern-image-format': return S('<!-- Convert JPEG/PNG photos to WebP (or AVIF) and reference the new files: -->\n<img src="[image.webp]" alt="[description]" width="[800]" height="[600]">','html',['Convert the images named in the evidence to WebP/AVIF (Squoosh, cwebp, or your CMS image pipeline).','Update the src (and srcset) to the converted files.','Save and deploy.']);
+    case 'preconnect-hints': return S('<link rel="preconnect" href="[https://fonts.gstatic.com]" crossorigin>','html',[...HEAD_STEPS,'Add one preconnect per external origin your page loads fonts/scripts/images from — only origins actually used.']);
+    case 'font-display': return S('<link href="https://fonts.googleapis.com/css2?family=[Your+Font]&display=swap" rel="stylesheet">','html',['Add &display=swap to every Google Fonts stylesheet URL.','Save and deploy.']);
+    case 'meta-refresh': return S('# Replace the meta refresh with a real 301 redirect at your host/server,\n# e.g. Nginx:  return 301 https://[new-url]$request_uri;','bash',['Remove the <meta http-equiv="refresh"> tag.','Add a 301 redirect from the old URL to the new one at your host/CDN.','Deploy and test the old URL.']);
+    case 'inline-event-handlers': return S('<button type="button" id="[action-button]">[label]</button>\n<script>document.getElementById("[action-button]").addEventListener("click", () => { /* your code */ });</script>','html',['Move each inline on* handler into a script with addEventListener.','Then a strict Content-Security-Policy becomes possible. Save and deploy.']);
+    case 'hash-only-links': return S('<button type="button">[Action label]</button>\n<!-- or a real destination: <a href="/[real-page]">[link text]</a> -->','html',BODY_STEPS);
     default: return S(check.fix,'text',['Open the page file.','Apply the fix above.','Save and deploy.']);
   }
 }
@@ -784,6 +864,31 @@ export function auditHtml(html,{robotsTxt=null,sitemap=null,llmsTxt=null,url=nul
   const jsShell=detectJsShell(p);
   checks.push(C('js-rendering',6,!jsShell.shell,jsShell.evidence,
     'Server-render or prerender the main content so the served HTML contains real text, title and meta — not only a JavaScript shell.'));
+  // Phase C (v2.3.0): 22 new real-evidence checks (batch 1 of the 100).
+  const pc=p.phaseC||{};
+  checks.push(C('meta-charset',3,/utf-?8/i.test(pc.charset||''),pc.charset?`charset=${pc.charset}`:'no charset declared','Declare <meta charset="utf-8"> first in <head> so Bangla/non-English text never mangles.'));
+  checks.push(C('theme-color',1,!!pc.themeColor,pc.themeColor||'missing','Add a theme-color meta with your brand colour for mobile browser chrome.'));
+  checks.push(C('web-manifest',1,!!pc.manifest,pc.manifest?'manifest linked':'no web app manifest','Link a site.webmanifest so visitors can install the site to their home screen.'));
+  if(p.ogImage)checks.push(C('og-image-absolute',3,!p.ogImage||/^https?:\/\//i.test(p.ogImage),p.ogImage?(/^https?:\/\//i.test(p.ogImage)?'absolute og:image':'relative og:image: '+p.ogImage):'no og:image (see open-graph)','Use a full https:// URL for og:image; social crawlers ignore relative paths.'));
+  checks.push(C('twitter-image',1,!!pc.twitterImage,pc.twitterImage||'missing','Add twitter:image so X/Twitter shares show your picture.'));
+  if(p.canonical)checks.push(C('canonical-absolute',3,!p.canonical||/^https?:\/\//i.test(p.canonical),p.canonical?(/^https?:\/\//i.test(p.canonical)?'absolute canonical':'relative canonical: '+p.canonical):'no canonical (see canonical)','Make the canonical a full absolute https:// URL.'));
+  checks.push(C('empty-headings',2,!pc.emptyHeadings,`${pc.emptyHeadings||0} empty heading(s)`,'Remove empty headings or give them real text.'));
+  if(pc.blankLinks)checks.push(C('noopener-links',3,!pc.noopenerBad,`${pc.noopenerBad||0}/${pc.blankLinks||0} target=_blank links missing rel=noopener`,'Add rel="noopener noreferrer" to every target="_blank" link.'));
+  checks.push(C('descriptive-anchors',2,!pc.weakAnchors,`${pc.weakAnchors||0} vague anchor(s) like "click here"`,'Replace "click here"/"read more" anchors with text describing the destination.'));
+  checks.push(C('empty-links',2,!pc.emptyLinks,`${pc.emptyLinks||0} link(s) with no text or aria-label`,'Give every link visible text or an aria-label.'));
+  checks.push(C('duplicate-ids',3,!(pc.dupIds||[]).length,(pc.dupIds||[]).length?`duplicate ids: ${pc.dupIds.join(', ')}`:'all ids unique','Make every id attribute unique on the page.'));
+  if(pc.iframes)checks.push(C('iframe-title',2,!pc.iframesNoTitle,`${pc.iframesNoTitle||0}/${pc.iframes||0} iframes missing title`,'Add a title attribute describing each iframe embed.'));
+  if(pc.buttons)checks.push(C('button-name',2,!pc.buttonsNoName,`${pc.buttonsNoName||0}/${pc.buttons||0} buttons with no accessible name`,'Give icon-only buttons an aria-label.'));
+  checks.push(C('skip-link',1,!!pc.skipLink,pc.skipLink?'skip link present':'no skip-to-content link','Add a skip link as the first element in <body> for keyboard users.'));
+  if(p.images>3)checks.push(C('image-lazy-loading',2,p.images<=3||(pc.imagesLazy||0)>=Math.floor((p.images-1)/2),`${pc.imagesLazy||0}/${p.images} images loading=lazy`,'Lazy-load below-the-fold images (never the hero/LCP image).'));
+  if(p.images)checks.push(C('image-srcset',2,p.images===0||(pc.imagesSrcset||0)>=Math.ceil(p.images/2),`${pc.imagesSrcset||0}/${p.images} images with srcset`,'Add srcset/sizes so phones download right-sized images.'));
+  if(p.images)checks.push(C('modern-image-format',2,p.images===0||(pc.imagesModern||0)>=Math.ceil(p.images/2),`${pc.imagesModern||0}/${p.images} images WebP/AVIF`,'Convert photos to WebP/AVIF for 25-50% smaller files.'));
+  const missingPre=(pc.externalOrigins||[]).filter(o=>!(pc.preconnectOrigins||[]).includes(o));
+  if((pc.externalOrigins||[]).length)checks.push(C('preconnect-hints',1,missingPre.length===0,missingPre.length?`no preconnect for: ${missingPre.join(', ')}`:'external origins preconnected (or none used)','Add <link rel="preconnect"> for font/CDN origins the page actually loads from.'));
+  if((pc.fontLinks||[]).length)checks.push(C('font-display',2,!(pc.fontLinks||[]).some(h=>!/display=swap/i.test(h)),(pc.fontLinks||[]).length?`${pc.fontLinks.length} Google Fonts link(s)`:'no Google Fonts link','Add &display=swap to Google Fonts URLs so text is never invisible while fonts load.'));
+  checks.push(C('meta-refresh',3,!pc.metaRefresh,pc.metaRefresh?'meta refresh redirect present':'no meta refresh','Replace meta refresh with a real 301 redirect.'));
+  checks.push(C('inline-event-handlers',1,!pc.inlineHandlers,`${pc.inlineHandlers||0} inline on* handler(s)`,'Move inline onclick-style handlers into scripts (enables strict CSP).'));
+  checks.push(C('hash-only-links',1,!pc.hashOnlyLinks,`${pc.hashOnlyLinks||0} href="#" placeholder link(s)`,'Replace href="#" with a real destination or a <button>.'));
   // v1.1 project config: weight overrides, custom checks, suppressions.
   // Suppressed checks stay visible (status "suppressed" + written reason)
   // but leave the score denominator.
@@ -808,8 +913,8 @@ const listAllFiles=dir=>walk(dir,e=>e.isFile());
 const posixRel=(dir,f)=>relative(dir,f).split(sep).join('/');
 
 export const READINESS_GROUPS={
-  Technical:['canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','hreflang-reciprocal','js-rendering','favicon','favicon-sizes','crawl-status','crawl-redirects','crawl-indexability','crawl-canonical-chain','crawl-orphans','crawl-compression','sitemap-deep','robots-deep'],
-  Content:['title','title-length','meta-description','meta-description-length','h1','heading-order','image-alt','image-dimensions','word-count','internal-links','duplicate-titles','duplicate-descriptions'],
+  Technical:['meta-charset','canonical-absolute','og-image-absolute','meta-refresh','duplicate-ids','canonical','canonical-match','viewport','lang','robots-txt','robots-crawlers','sitemap','indexable','https','broken-internal-links','page-weight','render-blocking','hreflang','hreflang-reciprocal','js-rendering','favicon','favicon-sizes','crawl-status','crawl-redirects','crawl-indexability','crawl-canonical-chain','crawl-orphans','crawl-compression','sitemap-deep','robots-deep'],
+  Content:['empty-headings','descriptive-anchors','empty-links','hash-only-links','title','title-length','meta-description','meta-description-length','h1','heading-order','image-alt','image-dimensions','word-count','internal-links','duplicate-titles','duplicate-descriptions'],
   Authority:['external-links','open-graph','twitter-card'],
   'AI-search':['llms-txt','schema','schema-types','schema-deep'],
 };

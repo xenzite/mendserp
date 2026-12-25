@@ -1,6 +1,6 @@
 {
   "name": "mendserp",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "SEO + Security audit that fixes itself \u2014 inside any AI coding agent. URL-only zero-input audit, competitor comparison, priority quick wins, API mode, trust/checkout/GEO/intent/privacy checks, vault + watchlist. Zero dependencies.",
   "type": "module",
   "bin": {

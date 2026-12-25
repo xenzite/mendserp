@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 — 2026-12-26
+
+- **Phase C batch 1: 22 new checks** (first batch of the owner's 100-new-functions roadmap; full categorized list with data sources, free/premium split and batches maintained in the project plan). New in every audit: `meta-charset`, `theme-color`, `web-manifest`, `og-image-absolute`, `twitter-image`, `canonical-absolute`, `empty-headings`, `noopener-links`, `descriptive-anchors`, `empty-links`, `duplicate-ids`, `iframe-title`, `button-name`, `skip-link`, `image-lazy-loading`, `image-srcset`, `modern-image-format`, `preconnect-hints`, `font-display`, `meta-refresh`, `inline-event-handlers`, `hash-only-links`. Real served-HTML evidence only; not-applicable checks are skipped, never counted as passes; every failure keeps Problem → Why → Exact Solution → A-to-Z steps → Code → Verify. Free core stays strong — all 22 are free. Guide: docs/PHASE-C.md. Tests: Node 119.
+
 ## 2.2.0 — 2026-12-24
 
 - **Phase B: Gemini + ChatGPT advice merged, free core stays strong.** In every URL-only audit: platform-specific fix guides (WordPress/Shopify/Next.js/Nuxt/Astro/Hugo/Plain HTML — every issue says where to edit on that platform), trust page checker (Privacy/Terms/Contact/Refund/Shipping/About), WhatsApp/checkout friction (chat link, forced account vs guest, payment methods, delivery info), freshness + dead-reference detector, brand fact consistency, payment/product schema alignment (schema vs visible price), GEO/AI citation readiness preview, business-owner plain-language view, Search Intent Detector, Content Cannibalization Detector, Broken Image Detector, JS Dependency Analyzer, Domain Trust Checker (signal-by-signal, NOT DA/DR), Privacy Leak Detector (PII in URLs, trackers), Page Experience Analyzer (viewport/CLS/LCP priority), qualitative SEO Impact Estimator (no numeric traffic/rank predictions).
